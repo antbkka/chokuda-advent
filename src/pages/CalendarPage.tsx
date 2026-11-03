@@ -1,0 +1,141 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { format } from 'date-fns';
+import { enUS, ru } from 'date-fns/locale';
+import { ArrowUpRight, Check, Gift, Snowflake } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { AppHeader, MobileNav } from '../components/AppShell';
+import { DayCard } from '../components/calendar/DayCard';
+import { api, cityLabel, type CalendarOffer, type CalendarPayload, type CityId, type UserSession } from '../lib/api';
+import { useT } from '../lib/i18n';
+import { useUiStore } from '../lib/store';
+import { isTelegramWebApp } from '../lib/telegram';
+import { BottomSheet, Button, Card, Chip, EmptyState, ProgressBar, SkeletonLoader, useToast } from '../components/ui';
+
+type CouponResponse = { id: string; qr: string };
+
+export default function CalendarPage({ cityId, preview = false, previewData }: { cityId: CityId; preview?: boolean; previewData?: { city: CalendarPayload['city']; offers: CalendarOffer[] } }) {
+  const t = useT();
+  const language = useUiStore((state) => state.language);
+  const user = useUiStore((state) => state.user);
+  const setUser = useUiStore((state) => state.setUser);
+  const setOpenedDays = useUiStore((state) => state.setOpenedDays);
+  const showToast = useToast();
+  const [calendar, setCalendar] = useState<CalendarPayload | null>(null);
+  const [busy, setBusy] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [selected, setSelected] = useState<CalendarOffer | null>(null);
+  const [openingDay, setOpeningDay] = useState<number | null>(null);
+  const [viewedDays, setViewedDays] = useState<Set<number>>(() => new Set());
+  const openTimer = useRef<number | null>(null);
+  const [qr, setQr] = useState<string | null>(null);
+  const [claiming, setClaiming] = useState(false);
+  const [message, setMessage] = useState('');
+  const campaign = useMemo(() => preview ? new Date(2025, 11, 1) : new Date(new Date().getFullYear(), 11, 1), [preview]);
+  const currentDay = campaign.getMonth() === new Date().getMonth() && campaign.getFullYear() === new Date().getFullYear() ? new Date().getDate() : preview ? 7 : 0;
+
+  useEffect(() => {
+    let alive = true;
+    if (preview) {
+      setCalendar({ city: previewData?.city ?? { id: cityId, name: cityLabel(cityId, language) }, doors: 24, offers: previewData?.offers ?? [] });
+      setUser({ id: 1, name: 'Алина Белова', role: 'user' });
+      setOpenedDays((previewData?.offers ?? []).filter((offer) => offer.coupon).map((offer) => offer.door));
+      setViewedDays(new Set((previewData?.offers ?? []).filter((offer) => offer.coupon).map((offer) => offer.door)));
+      setBusy(false);
+      return () => { alive = false; };
+    }
+    setBusy(true); setLoadError('');
+    const sessionRequest = api<UserSession>('/api/auth/session', cityId).then((session) => {
+      if (!alive) return;
+      if (session.user) setUser({ id: session.user.id, name: session.user.name, role: 'user' });
+      if (session.partner) setUser({ id: session.partner.id, name: session.partner.name, role: session.partner.role, isSuperadmin: session.partner.isSuperadmin });
+    });
+    const calendarRequest = isTelegramWebApp()
+      ? api<CalendarPayload>(`/api/calendar/${cityId}`, cityId).then((data) => {
+        if (!alive) return;
+        setCalendar(data);
+        setOpenedDays(data.offers.filter((offer) => offer.coupon).map((offer) => offer.door));
+        setViewedDays((current) => new Set([...current, ...data.offers.filter((offer) => offer.coupon).map((offer) => offer.door)]));
+      }).catch((error: Error) => { if (alive) setLoadError(error.message); })
+      : Promise.resolve();
+    Promise.all([sessionRequest, calendarRequest]).catch((error: Error) => { if (alive) setLoadError(error.message); }).finally(() => { if (alive) setBusy(false); });
+    return () => { alive = false; };
+  }, [cityId, language, preview, previewData, setOpenedDays, setUser]);
+  useEffect(() => () => { if (openTimer.current !== null) window.clearTimeout(openTimer.current); }, []);
+
+  const offers = preview ? previewData?.offers ?? [] : calendar?.offers ?? [];
+  const doors = Math.min(24, calendar?.doors ?? 24);
+  const offerByDoor = useMemo(() => new Map(offers.map((offer) => [offer.door, offer])), [offers]);
+  const opened = Math.min(doors, Math.max(currentDay, offers.filter((offer) => offer.coupon).length));
+  const cityName = cityLabel(cityId, language);
+  const locale = language === 'ru' ? ru : enUS;
+  const formattedMonth = format(campaign, language === 'ru' ? 'LLLL yyyy' : 'LLLL yyyy', { locale });
+
+  const refresh = async () => {
+    if (preview) { setCalendar({ city: previewData?.city ?? { id: cityId, name: cityLabel(cityId, language) }, doors: 24, offers: previewData?.offers ?? [] }); return; }
+    const data = await api<CalendarPayload>(`/api/calendar/${cityId}`, cityId);
+    setCalendar(data); setOpenedDays(data.offers.filter((offer) => offer.coupon).map((offer) => offer.door));
+  };
+
+  const openDay = (day: number) => {
+    if (openingDay !== null) return;
+    const offer = offerByDoor.get(day);
+    setMessage(''); setQr(null);
+    if (!offer) { setSelected(null); setMessage(t('noOfferHint')); showToast(t('noOffer'), 'info'); return; }
+    setOpeningDay(day);
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    openTimer.current = window.setTimeout(() => {
+      setViewedDays((current) => new Set(current).add(day));
+      setOpeningDay(null); setSelected(offer);
+      if (!preview && offer.coupon) api<{ qr: string }>(`/api/coupons/${offer.coupon.id}/qr`, cityId).then((result) => setQr(result.qr)).catch((error: Error) => showToast(error.message, 'error'));
+    }, reducedMotion ? 1 : 840);
+  };
+
+  const claimGift = async () => {
+    if (!selected) return;
+    if (preview) { setQr(null); setMessage('Подарок закреплён за вашим аккаунтом предпросмотра.'); showToast('Подарок добавлен', 'success'); return; }
+    setClaiming(true);
+    try {
+      const result = await api<CouponResponse>(`/api/offers/${selected.id}/claim`, cityId, { method: 'POST' });
+      setQr(result.qr);
+      setMessage('');
+      await refresh();
+    } catch (error) { showToast((error as Error).message || t('errorGeneric'), 'error'); }
+    finally { setClaiming(false); }
+  };
+
+  return <div className="app-main"><AppHeader cityId={cityId} preview={preview} /><main className="page-content calendar-page">
+    <section className="calendar-hero" aria-labelledby="calendar-heading">
+      <div className="calendar-hero__copy"><Chip tone="accent"><Snowflake size={13} />{cityName}</Chip><h1 id="calendar-heading">{t('december')}<br /><span>{format(campaign, 'yyyy')}</span></h1><p>{language === 'ru' ? 'Двадцать четыре дня, чтобы находить приятное рядом.' : 'Twenty-four small reasons to find something lovely nearby.'}</p></div>
+      <div className="calendar-hero__art" aria-hidden="true"><span className="hero-orbit hero-orbit--one" /><span className="hero-orbit hero-orbit--two" /><span className="hero-crystal"><Snowflake /></span><span className="hero-dot hero-dot--one" /><span className="hero-dot hero-dot--two" /></div>
+      <Card className="progress-card"><div className="progress-card__labels"><div><strong>{t('opened')} {opened} {t('of')} {doors}</strong><span>{language === 'ru' ? 'ваших подарков уже ждут вас' : 'of your gifts are ready for you'}</span></div><span className="progress-card__fraction">{opened}<small>/{doors}</small></span></div><ProgressBar value={doors ? opened / doors * 100 : 0} label={`${t('opened')} ${opened} ${t('of')} ${doors}`} /></Card>
+    </section>
+
+    {!isTelegramWebApp() && !preview && <Card className="telegram-access"><div className="telegram-access__icon"><Gift /></div><div><strong>{t('openInTelegram')}</strong><p>{t('telegramOnly')}</p></div><Chip tone="neutral">{t('profile')}</Chip></Card>}
+    {loadError && !preview && <div className="inline-message inline-message--error" role="alert">{loadError}<Button size="sm" variant="secondary" onClick={() => void refresh()}>{t('tryAgain')}</Button></div>}
+
+    <section className="calendar-section" aria-label={t('calendar')}>
+      <div className="section-heading"><div><span className="eyebrow">{cityName}</span><h2>{language === 'ru' ? 'Ваш календарь' : 'Your calendar'}</h2></div><Chip tone="neutral">{formattedMonth}</Chip></div>
+      {busy ? <div className="day-grid" aria-label={t('loading')}>{Array.from({ length: 24 }, (_, index) => <SkeletonLoader className="day-skeleton" key={index} />)}</div> : offers.length === 0 && !preview ? <EmptyState icon={<Snowflake />} title={t('emptyCalendar')} description={t('emptyCalendarHint')} /> : <div className="day-grid">
+        {Array.from({ length: doors }, (_, index) => {
+          const day = index + 1; const offer = offerByDoor.get(day); const hasCoupon = Boolean(offer?.coupon); const canOpen = Boolean(offer && (offer.available || hasCoupon || offer.expired));
+          const futureDate = new Date(campaign.getFullYear(), campaign.getMonth(), day);
+          const lockedHint = `${t('locked')} ${format(futureDate, 'd MMMM', { locale })}`;
+          return <div key={day} className="day-grid-item" style={{ '--day-index': index } as React.CSSProperties}>
+            <DayCard day={day} title={offer?.title} opened={canOpen} viewed={viewedDays.has(day)} claimed={hasCoupon} redeemed={offer?.coupon?.status === 'redeemed'} opening={openingDay === day} boxType={offer?.box_type} animationType={offer?.animation_type} today={day === currentDay} backlog={Boolean(currentDay && day < currentDay && canOpen && !hasCoupon)} disabled={!canOpen || openingDay !== null} lockedHint={lockedHint} onClick={() => openDay(day)} />
+          </div>;
+        })}
+      </div>}
+    </section>
+
+    <div className="calendar-footer"><span>{user?.name ?? t('appName')}</span><Link to={preview ? '/preview/partner' : `/${cityId}/partner`}>{t('cabinet')} <ArrowUpRight size={15} /></Link></div>
+  </main><MobileNav cityId={cityId} preview={preview} />
+
+    <BottomSheet open={Boolean(selected)} onOpenChange={(open) => { if (!open) { setSelected(null); setQr(null); } }} title={selected?.title ?? t('gift')} description={selected ? `${t('day')} ${String(selected.door).padStart(2, '0')} · ${selected.partner_name ?? cityName}` : undefined}>
+      {selected && <div className="gift-sheet-content">
+        <div className="gift-sheet__art" aria-hidden="true">{selected.image_url ? <img src={selected.image_url} alt="" /> : <Gift />}</div>
+        <div className="gift-sheet__copy"><Chip tone="accent">{t('gift')} · {String(selected.door).padStart(2, '0')}</Chip><p>{selected.description}</p>{selected.terms && <p className="gift-terms"><strong>{t('terms')}</strong>{selected.terms}</p>}</div>
+        {qr ? <div className="coupon-qr"><img src={qr} alt="QR code for this gift" /><p>{language === 'ru' ? 'Покажите QR-код сотруднику партнёра. Он действует один раз.' : 'Show this QR code to the partner. It can be redeemed once.'}</p></div> : selected.coupon?.status === 'redeemed' ? <div className="inline-message inline-message--success"><Check size={17} />{t('redeemed')}</div> : message ? <div className="inline-message inline-message--success"><Check size={17} />{message}</div> : <Button size="lg" onClick={() => void claimGift()} disabled={claiming || selected.expired}>{claiming ? t('loading') : selected.expired ? (language === 'ru' ? 'Срок предложения истёк' : 'Offer expired') : t('getGift')}</Button>}
+      </div>}
+    </BottomSheet>
+  </div>;
+}
