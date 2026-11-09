@@ -1,34 +1,33 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-export type ThemeMode = 'system' | 'light' | 'dark';
 export type SeasonMode = 'winter' | 'neutral';
-export type AppUser = { id: number; name: string; role: 'user' | 'partner' | 'organizer'; isSuperadmin?: boolean };
+export type AppUser = { id: number; name: string; role: 'user' | 'partner' | 'organizer'; isSuperadmin?: boolean; photoUrl?: string | null };
 type UiState = {
-  theme: ThemeMode;
   season: SeasonMode;
   language: 'ru' | 'en';
   user: AppUser | null;
   openedDays: number[];
-  setTheme: (theme: ThemeMode) => void;
+  unreadCounts: { camera: number; mail: number };
   setSeason: (season: SeasonMode) => void;
   setLanguage: (language: 'ru' | 'en') => void;
   setUser: (user: AppUser | null) => void;
   setOpenedDays: (days: number[]) => void;
+  setUnreadCounts: (counts: { camera: number; mail: number }) => void;
 };
 
 export const useUiStore = create<UiState>()(persist((set) => ({
-  theme: 'system',
   season: 'winter',
   language: 'ru',
   user: null,
   openedDays: [],
-  setTheme: (theme) => set({ theme }),
+  unreadCounts: { camera: 0, mail: 0 },
   setSeason: (season) => set({ season }),
   setLanguage: (language) => set({ language }),
   setUser: (user) => set({ user }),
   setOpenedDays: (openedDays) => set({ openedDays }),
+  setUnreadCounts: (unreadCounts) => set({ unreadCounts }),
 }), {
   name: 'advent-ui-preferences',
-  partialize: (state) => ({ theme: state.theme, season: state.season, language: state.language }) as UiState,
+  partialize: (state) => ({ season: state.season, language: state.language }) as UiState,
 }));

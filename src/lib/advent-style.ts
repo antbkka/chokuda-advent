@@ -4,12 +4,13 @@ export const boxDesigns = [
   { id: 'green', labelKey: 'boxGreen' },
   { id: 'gold', labelKey: 'boxGold' },
   { id: 'cardboard', labelKey: 'boxCardboard' },
+  { id: 'contrast', labelKey: 'boxContrast' },
 ] as const;
 export const openingAnimations = [
-  { id: 'gift_lid', labelKey: 'animationGiftLid' },
-  { id: 'cardboard_fold', labelKey: 'animationCardboard' },
-  { id: 'lid_lift', labelKey: 'animationLift' },
-  { id: 'festive_glow', labelKey: 'animationGlow' },
+  { id: 'gift_lid', labelKey: 'animationGiftLid', descriptionKey: 'animationGiftLidHint' },
+  { id: 'cardboard_fold', labelKey: 'animationCardboard', descriptionKey: 'animationCardboardHint' },
+  { id: 'lid_lift', labelKey: 'animationLift', descriptionKey: 'animationLiftHint' },
+  { id: 'festive_glow', labelKey: 'animationGlow', descriptionKey: 'animationGlowHint' },
 ] as const;
 export type BoxType = typeof boxDesigns[number]['id'];
 export type OpeningAnimation = typeof openingAnimations[number]['id'];

@@ -26,38 +26,282 @@ db.exec(`
     name TEXT NOT NULL, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL,
     telegram_id TEXT, is_superadmin INTEGER NOT NULL DEFAULT 0,
     role TEXT NOT NULL DEFAULT 'partner' CHECK(role IN ('partner','organizer')),
-    active INTEGER NOT NULL DEFAULT 1
+    active INTEGER NOT NULL DEFAULT 1, short_code TEXT, status TEXT NOT NULL DEFAULT 'active'
   );
   CREATE TABLE IF NOT EXISTS offers (
     id INTEGER PRIMARY KEY AUTOINCREMENT, city_id TEXT NOT NULL REFERENCES cities(id),
     door INTEGER NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL,
     terms TEXT NOT NULL DEFAULT '', image_url TEXT, partner_id INTEGER REFERENCES partners(id),
     opens_at TEXT NOT NULL, expires_at TEXT, max_claims INTEGER,
-    box_type TEXT NOT NULL DEFAULT 'classic' CHECK(box_type IN ('classic','red','green','gold','cardboard')),
+    box_type TEXT NOT NULL DEFAULT 'classic' CHECK(box_type IN ('classic','red','green','gold','cardboard','contrast')),
     animation_type TEXT NOT NULL DEFAULT 'gift_lid' CHECK(animation_type IN ('gift_lid','cardboard_fold','lid_lift','festive_glow')),
+    redemption_format TEXT NOT NULL DEFAULT 'qr' CHECK(redemption_format IN ('qr','text')),
     active INTEGER NOT NULL DEFAULT 1, UNIQUE(city_id, door)
   );
   CREATE TABLE IF NOT EXISTS coupons (
     id INTEGER PRIMARY KEY AUTOINCREMENT, public_id TEXT UNIQUE NOT NULL,
-    secret_hash TEXT UNIQUE NOT NULL, offer_id INTEGER NOT NULL REFERENCES offers(id),
+    secret_hash TEXT UNIQUE NOT NULL, redemption_code TEXT UNIQUE, offer_id INTEGER NOT NULL REFERENCES offers(id),
     user_id INTEGER NOT NULL REFERENCES users(id), status TEXT NOT NULL DEFAULT 'active'
       CHECK(status IN ('active','redeemed','expired')),
     claimed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, redeemed_at TEXT,
-    redeemed_by INTEGER REFERENCES partners(id)
+    redeemed_by INTEGER REFERENCES partners(id), redeemed_method TEXT CHECK(redeemed_method IN ('qr','text'))
   );
+  CREATE TABLE IF NOT EXISTS partner_invitations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, token_hash TEXT UNIQUE NOT NULL,
+    city_id TEXT NOT NULL REFERENCES cities(id), created_by INTEGER NOT NULL REFERENCES partners(id),
+    partner_id INTEGER REFERENCES partners(id), invited_name TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT 'partner' CHECK(role IN ('partner','organizer')),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','used','revoked','expired')),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, expires_at TEXT NOT NULL, used_at TEXT
+  );
+`);
+
+// Feature tables for city-scoped holiday mail and private photo albums.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS advent_tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    city_id TEXT NOT NULL REFERENCES cities(id),
+    door INTEGER NOT NULL,
+    type TEXT NOT NULL CHECK(type IN ('gift','wish','photo')),
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    active INTEGER NOT NULL DEFAULT 1,
+    opens_at TEXT NOT NULL,
+    closes_at TEXT,
+    max_photos INTEGER NOT NULL DEFAULT 1,
+    UNIQUE(city_id, door)
+  );
+  CREATE TABLE IF NOT EXISTS wish_preferences (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    city_id TEXT NOT NULL REFERENCES cities(id),
+    enabled INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE IF NOT EXISTS wishes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    city_id TEXT NOT NULL REFERENCES cities(id),
+    task_id INTEGER REFERENCES advent_tasks(id),
+    author_user_id INTEGER NOT NULL REFERENCES users(id),
+    message TEXT NOT NULL,
+    recipient_user_id INTEGER REFERENCES users(id),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','delivered','cancelled')),
+    moderation_note TEXT,
+    delivery_status TEXT NOT NULL DEFAULT 'pending' CHECK(delivery_status IN ('pending','sent','failed','skipped')),
+    delivery_attempts INTEGER NOT NULL DEFAULT 0,
+    last_delivery_error TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    moderated_at TEXT,
+    delivered_at TEXT
+  );
+  CREATE TABLE IF NOT EXISTS wish_assignments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    city_id TEXT NOT NULL REFERENCES cities(id),
+    wish_id INTEGER NOT NULL UNIQUE REFERENCES wishes(id) ON DELETE CASCADE,
+    recipient_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    assignment_key TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(city_id, recipient_user_id)
+  );
+  CREATE TABLE IF NOT EXISTS wish_delivery_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    wish_id INTEGER REFERENCES wishes(id) ON DELETE CASCADE,
+    editorial_wish_id INTEGER REFERENCES editorial_wishes(id) ON DELETE CASCADE,
+    city_id TEXT NOT NULL REFERENCES cities(id),
+    recipient_user_id INTEGER NOT NULL REFERENCES users(id),
+    status TEXT NOT NULL CHECK(status IN ('sent','failed','skipped')),
+    attempt INTEGER NOT NULL DEFAULT 1,
+    error TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(wish_id, editorial_wish_id, recipient_user_id, attempt),
+    CHECK(wish_id IS NOT NULL OR editorial_wish_id IS NOT NULL)
+  );
+  CREATE TABLE IF NOT EXISTS editorial_wishes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    city_id TEXT NOT NULL REFERENCES cities(id),
+    message TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE IF NOT EXISTS wish_delivery_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    city_id TEXT NOT NULL REFERENCES cities(id),
+    run_key TEXT NOT NULL,
+    started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    finished_at TEXT,
+    UNIQUE(city_id, run_key)
+  );
+  CREATE TABLE IF NOT EXISTS telegram_updates (
+    city_id TEXT NOT NULL REFERENCES cities(id),
+    update_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(city_id, update_id)
+  );
+  CREATE TABLE IF NOT EXISTS photo_submissions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    city_id TEXT NOT NULL REFERENCES cities(id),
+    task_id INTEGER NOT NULL REFERENCES advent_tasks(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    telegram_file_id TEXT NOT NULL,
+    telegram_file_unique_id TEXT,
+    storage_path TEXT,
+    mime_type TEXT,
+    file_size INTEGER,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    caption TEXT,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','accepted','rejected','cancelled')),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(city_id, user_id, task_id, telegram_file_unique_id)
+  );
+  CREATE TABLE IF NOT EXISTS collages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    city_id TEXT NOT NULL REFERENCES cities(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    storage_path TEXT NOT NULL,
+    source_hash TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'ready' CHECK(status IN ('pending','ready','failed')),
+    error TEXT,
+    sent_at TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(city_id, user_id, source_hash)
+  );
+  CREATE TABLE IF NOT EXISTS collage_delivery_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    collage_id INTEGER NOT NULL REFERENCES collages(id) ON DELETE CASCADE,
+    city_id TEXT NOT NULL REFERENCES cities(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    status TEXT NOT NULL CHECK(status IN ('sent','failed')),
+    error TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE IF NOT EXISTS notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    city_id TEXT NOT NULL REFERENCES cities(id),
+    event_key TEXT NOT NULL,
+    type TEXT NOT NULL,
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    target TEXT NOT NULL,
+    read_at TEXT,
+    telegram_status TEXT NOT NULL DEFAULT 'pending' CHECK(telegram_status IN ('pending','sent','failed','skipped')),
+    telegram_attempts INTEGER NOT NULL DEFAULT 0,
+    telegram_last_attempt_at TEXT,
+    telegram_error TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(user_id, city_id, event_key)
+  );
+  CREATE INDEX IF NOT EXISTS notifications_user_unread ON notifications(user_id, city_id, read_at, created_at);
+  CREATE INDEX IF NOT EXISTS notifications_telegram_queue ON notifications(telegram_status, telegram_last_attempt_at, created_at);
+  CREATE INDEX IF NOT EXISTS wishes_city_status ON wishes(city_id, status, delivery_status);
+  CREATE INDEX IF NOT EXISTS wish_assignments_city_recipient ON wish_assignments(city_id, recipient_user_id);
+  CREATE INDEX IF NOT EXISTS collage_delivery_city ON collage_delivery_log(city_id, created_at);
+  CREATE INDEX IF NOT EXISTS photos_city_user ON photo_submissions(city_id, user_id, created_at);
+  CREATE INDEX IF NOT EXISTS photos_task_user_status ON photo_submissions(city_id, task_id, user_id, status);
+  CREATE INDEX IF NOT EXISTS collages_city_user_created ON collages(city_id, user_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS wishes_author_city_created ON wishes(city_id, author_user_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS coupons_offer_user_status ON coupons(offer_id, user_id, status);
+  CREATE INDEX IF NOT EXISTS wish_delivery_log_city ON wish_delivery_log(city_id, created_at);
 `);
 
 const partnerColumns = db.prepare('PRAGMA table_info(partners)').all() as { name: string }[];
 if (!partnerColumns.some((column) => column.name === 'telegram_id')) db.exec('ALTER TABLE partners ADD COLUMN telegram_id TEXT');
 if (!partnerColumns.some((column) => column.name === 'is_superadmin')) db.exec('ALTER TABLE partners ADD COLUMN is_superadmin INTEGER NOT NULL DEFAULT 0');
+if (!partnerColumns.some((column) => column.name === 'short_code')) db.exec('ALTER TABLE partners ADD COLUMN short_code TEXT');
+if (!partnerColumns.some((column) => column.name === 'status')) db.exec("ALTER TABLE partners ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS partners_city_telegram_id ON partners(city_id, telegram_id) WHERE telegram_id IS NOT NULL');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS partners_city_short_code ON partners(city_id, short_code) WHERE short_code IS NOT NULL');
+db.exec('CREATE INDEX IF NOT EXISTS partner_invitations_city_status ON partner_invitations(city_id, status)');
+db.exec('CREATE INDEX IF NOT EXISTS partner_invitations_expires_at ON partner_invitations(expires_at)');
+const invitationColumns = db.prepare('PRAGMA table_info(partner_invitations)').all() as { name: string }[];
+if (!invitationColumns.some((column) => column.name === 'invited_name')) db.exec("ALTER TABLE partner_invitations ADD COLUMN invited_name TEXT NOT NULL DEFAULT ''");
+if (!invitationColumns.some((column) => column.name === 'role')) db.exec("ALTER TABLE partner_invitations ADD COLUMN role TEXT NOT NULL DEFAULT 'partner'");
 
 const sessionColumns = db.prepare('PRAGMA table_info(sessions)').all() as { name: string }[];
 if (!sessionColumns.some((column) => column.name === 'city_id')) db.exec('ALTER TABLE sessions ADD COLUMN city_id TEXT');
 const offerColumns = db.prepare('PRAGMA table_info(offers)').all() as { name: string }[];
 if (!offerColumns.some((column) => column.name === 'promo_code')) db.exec('ALTER TABLE offers ADD COLUMN promo_code TEXT');
-if (!offerColumns.some((column) => column.name === 'box_type')) db.exec("ALTER TABLE offers ADD COLUMN box_type TEXT NOT NULL DEFAULT 'classic' CHECK(box_type IN ('classic','red','green','gold','cardboard'))");
+if (!offerColumns.some((column) => column.name === 'redemption_format')) db.exec("ALTER TABLE offers ADD COLUMN redemption_format TEXT NOT NULL DEFAULT 'qr'");
+const couponColumns = db.prepare('PRAGMA table_info(coupons)').all() as { name: string }[];
+if (!couponColumns.some((column) => column.name === 'redemption_code')) db.exec('ALTER TABLE coupons ADD COLUMN redemption_code TEXT');
+if (!couponColumns.some((column) => column.name === 'redeemed_method')) db.exec('ALTER TABLE coupons ADD COLUMN redeemed_method TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS coupons_redemption_code ON coupons(redemption_code) WHERE redemption_code IS NOT NULL');
+if (!offerColumns.some((column) => column.name === 'box_type')) db.exec("ALTER TABLE offers ADD COLUMN box_type TEXT NOT NULL DEFAULT 'classic' CHECK(box_type IN ('classic','red','green','gold','cardboard','contrast'))");
 if (!offerColumns.some((column) => column.name === 'animation_type')) db.exec("ALTER TABLE offers ADD COLUMN animation_type TEXT NOT NULL DEFAULT 'gift_lid' CHECK(animation_type IN ('gift_lid','cardboard_fold','lid_lift','festive_glow'))");
+
+// Expand the style CHECK constraint on databases created before the contrast-lid design.
+const offerSchema = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'offers'").get() as { sql: string } | undefined;
+if (offerSchema?.sql.includes('box_type') && !offerSchema.sql.includes("'contrast'")) {
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    db.exec(`BEGIN IMMEDIATE;
+      CREATE TABLE offers_chokuda_migration (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, city_id TEXT NOT NULL REFERENCES cities(id),
+        door INTEGER NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL,
+        terms TEXT NOT NULL DEFAULT '', image_url TEXT, partner_id INTEGER REFERENCES partners(id),
+        opens_at TEXT NOT NULL, expires_at TEXT, max_claims INTEGER, promo_code TEXT,
+        box_type TEXT NOT NULL DEFAULT 'classic' CHECK(box_type IN ('classic','red','green','gold','cardboard','contrast')),
+        animation_type TEXT NOT NULL DEFAULT 'gift_lid' CHECK(animation_type IN ('gift_lid','cardboard_fold','lid_lift','festive_glow')),
+        redemption_format TEXT NOT NULL DEFAULT 'qr' CHECK(redemption_format IN ('qr','text')),
+        active INTEGER NOT NULL DEFAULT 1, UNIQUE(city_id, door)
+      );
+      INSERT INTO offers_chokuda_migration(id,city_id,door,title,description,terms,image_url,partner_id,opens_at,expires_at,max_claims,promo_code,box_type,animation_type,redemption_format,active)
+        SELECT id,city_id,door,title,description,terms,image_url,partner_id,opens_at,expires_at,max_claims,promo_code,box_type,animation_type,COALESCE(redemption_format, 'qr'),active FROM offers;
+      DROP TABLE offers;
+      ALTER TABLE offers_chokuda_migration RENAME TO offers;
+      COMMIT;`);
+  } catch (error) {
+    try { db.exec('ROLLBACK'); } catch { /* The transaction may already be closed. */ }
+    throw error;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
+}
+
+const deliveryLogColumns = db.prepare('PRAGMA table_info(wish_delivery_log)').all() as { name: string }[];
+if (!deliveryLogColumns.some((column) => column.name === 'editorial_wish_id')) db.exec('ALTER TABLE wish_delivery_log ADD COLUMN editorial_wish_id INTEGER REFERENCES editorial_wishes(id) ON DELETE CASCADE');
+if (!deliveryLogColumns.some((column) => column.name === 'city_id')) {
+  db.exec('ALTER TABLE wish_delivery_log ADD COLUMN city_id TEXT REFERENCES cities(id)');
+  db.exec('UPDATE wish_delivery_log SET city_id = (SELECT city_id FROM wishes WHERE wishes.id = wish_delivery_log.wish_id) WHERE city_id IS NULL');
+}
+if (!deliveryLogColumns.some((column) => column.name === 'attempt')) db.exec('ALTER TABLE wish_delivery_log ADD COLUMN attempt INTEGER NOT NULL DEFAULT 1');
+
+const photoSchema = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'photo_submissions'").get() as { sql: string } | undefined;
+if (photoSchema && (!photoSchema.sql.includes("'pending'") || /DEFAULT\s+'accepted'/i.test(photoSchema.sql))) {
+  db.exec(`BEGIN IMMEDIATE;
+    ALTER TABLE photo_submissions RENAME TO photo_submissions_legacy;
+    CREATE TABLE photo_submissions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      city_id TEXT NOT NULL REFERENCES cities(id), task_id INTEGER NOT NULL REFERENCES advent_tasks(id),
+      user_id INTEGER NOT NULL REFERENCES users(id), telegram_file_id TEXT NOT NULL, telegram_file_unique_id TEXT,
+      storage_path TEXT, mime_type TEXT, file_size INTEGER, width INTEGER NOT NULL, height INTEGER NOT NULL,
+      caption TEXT, status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','accepted','rejected','cancelled')),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(city_id, user_id, task_id, telegram_file_unique_id)
+    );
+    INSERT INTO photo_submissions(id,city_id,task_id,user_id,telegram_file_id,telegram_file_unique_id,storage_path,mime_type,file_size,width,height,caption,status,created_at)
+      SELECT id,city_id,task_id,user_id,telegram_file_id,telegram_file_unique_id,storage_path,mime_type,file_size,width,height,caption,CASE WHEN status = 'accepted' THEN 'pending' ELSE status END,created_at FROM photo_submissions_legacy;
+    DROP TABLE photo_submissions_legacy;
+    COMMIT;`);
+}
+const photoColumns = db.prepare('PRAGMA table_info(photo_submissions)').all() as { name: string }[];
+if (!photoColumns.some((column) => column.name === 'storage_path')) db.exec('ALTER TABLE photo_submissions ADD COLUMN storage_path TEXT');
+if (!photoColumns.some((column) => column.name === 'mime_type')) db.exec('ALTER TABLE photo_submissions ADD COLUMN mime_type TEXT');
+db.exec('CREATE INDEX IF NOT EXISTS photos_city_user ON photo_submissions(city_id, user_id, created_at)');
+const collageColumns = db.prepare('PRAGMA table_info(collages)').all() as { name: string }[];
+if (!collageColumns.some((column) => column.name === 'status')) db.exec("ALTER TABLE collages ADD COLUMN status TEXT NOT NULL DEFAULT 'ready'");
+if (!collageColumns.some((column) => column.name === 'error')) db.exec('ALTER TABLE collages ADD COLUMN error TEXT');
+if (!collageColumns.some((column) => column.name === 'sent_at')) db.exec('ALTER TABLE collages ADD COLUMN sent_at TEXT');
+
+db.exec(`CREATE TABLE IF NOT EXISTS collage_delivery_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, collage_id INTEGER NOT NULL REFERENCES collages(id) ON DELETE CASCADE,
+  city_id TEXT NOT NULL REFERENCES cities(id), user_id INTEGER NOT NULL REFERENCES users(id),
+  status TEXT NOT NULL CHECK(status IN ('sent','failed')), error TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+); CREATE INDEX IF NOT EXISTS collage_delivery_city ON collage_delivery_log(city_id, created_at);`);
+
+const taskColumns = db.prepare('PRAGMA table_info(advent_tasks)').all() as { name: string }[];
+if (!taskColumns.some((column) => column.name === 'max_photos')) db.exec('ALTER TABLE advent_tasks ADD COLUMN max_photos INTEGER NOT NULL DEFAULT 1');
 
 const cityCount = db.prepare('SELECT COUNT(*) AS count FROM cities').get() as { count: number };
 if (cityCount.count === 0) {
@@ -68,6 +312,12 @@ if (cityCount.count === 0) {
 
 export function hashSessionToken(token: string) {
   return createHash('sha256').update(token).digest('hex');
+}
+
+export function ensureUser(telegramId: string, firstName: string) {
+  return db.prepare(`INSERT INTO users(telegram_id, first_name) VALUES (?, ?)
+    ON CONFLICT(telegram_id) DO UPDATE SET first_name = excluded.first_name
+    RETURNING id, telegram_id, first_name`).get(telegramId, firstName) as { id: number; telegram_id: string; first_name: string };
 }
 
 export function createSession(principalType: 'user' | 'partner', principalId: number, cityId: string) {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { selectPrimaryRearCamera } from './lib/camera';
 import type { FormEvent } from 'react';
 import { BrowserQRCodeReader } from '@zxing/browser';
 import type { IScannerControls } from '@zxing/browser';
@@ -55,7 +56,7 @@ export default function PartnerApp({ cityId }: { cityId: string }) {
 
   const inspectCode = async (value: string) => {
     setError(''); setMessage(''); setInspection(null);
-    const normalized = value.trim().split('/').filter(Boolean).at(-1) ?? '';
+    const parts = value.trim().split('/').filter(Boolean); const normalized = parts[parts.length - 1] ?? '';
     try { const result = await authFetch<Inspection>('/api/partner/coupons/inspect', { method: 'POST', body: JSON.stringify({ code: normalized }) }); setCode(normalized); setInspection(result); }
     catch (cause) { setError((cause as Error).message); }
   };
@@ -84,7 +85,7 @@ export default function PartnerApp({ cityId }: { cityId: string }) {
       {error && <div className="inline-alert" role="alert">{error}</div>}{message && <div className="inline-note" role="status">{message}</div>}
       {inspection && <div className={`inspection ${inspection.valid ? 'inspection--valid' : 'inspection--used'}`}><strong>{inspection.valid ? 'Код действителен' : inspection.status === 'expired' ? 'Срок действия закончился' : 'Код уже использован'}</strong><span>{inspection.offer?.title}</span>{inspection.offer?.partner && <small>{inspection.offer.partner}</small>}{inspection.offer?.terms && <p>{inspection.offer.terms}</p>}{inspection.valid && <button className="dialog-action" onClick={redeem}>Подтвердить выдачу</button>}</div>}
     </section>
-    {partner.role === 'organizer' ? <OrganizerPanel offers={offers} partners={partnerOptions} staff={staff} isSuperadmin={Boolean(partner.isSuperadmin)} authFetch={authFetch} onReload={() => authFetch<OfferRow[]>('/api/partner/offers').then(setOffers).catch((cause) => setError(cause.message))} onPartnersReload={() => authFetch<PartnerOption[]>('/api/partner/partners').then(setPartnerOptions).catch((cause) => setError(cause.message))} onStaffReload={() => authFetch<StaffRow[]>('/api/partner/staff').then(setStaff).catch((cause) => setError(cause.message))} /> : <section className="partner-panel my-offers"><div className="panel-title-row"><div><span className="section-kicker">ВАШИ ПРЕДЛОЖЕНИЯ</span><h2>В календаре</h2></div><span className="panel-count">{offers.length} всего</span></div>{offers.length ? <div className="partner-offer-grid">{offers.map((offer) => <article className="partner-offer-card" key={offer.id}>{offer.image_url ? <img src={offer.image_url} alt="" /> : <div className="partner-offer-art" aria-hidden="true">✳</div>}<div><small>ОКОШКО {String(offer.door).padStart(2, '0')}</small><h3>{offer.title}</h3><p>{offer.description}</p><span>{offer.issued ?? 0} купонов · {offer.redeemed ?? 0} выдано</span></div></article>)}</div> : <p>Предложений пока нет. Когда организатор добавит ваше предложение в календарь, оно появится здесь.</p>}</section>}
+    {partner.role === 'organizer' ? <OrganizerPanel offers={offers} partners={partnerOptions} staff={staff} authFetch={authFetch} onReload={() => authFetch<OfferRow[]>('/api/partner/offers').then(setOffers).catch((cause) => setError(cause.message))} onPartnersReload={() => authFetch<PartnerOption[]>('/api/partner/partners').then(setPartnerOptions).catch((cause) => setError(cause.message))} onStaffReload={() => authFetch<StaffRow[]>('/api/partner/staff').then(setStaff).catch((cause) => setError(cause.message))} /> : <section className="partner-panel my-offers"><div className="panel-title-row"><div><span className="section-kicker">ВАШИ ПРЕДЛОЖЕНИЯ</span><h2>В календаре</h2></div><span className="panel-count">{offers.length} всего</span></div>{offers.length ? <div className="partner-offer-grid">{offers.map((offer) => <article className="partner-offer-card" key={offer.id}>{offer.image_url ? <img src={offer.image_url} alt="" /> : <div className="partner-offer-art" aria-hidden="true">✳</div>}<div><small>ОКОШКО {String(offer.door).padStart(2, '0')}</small><h3>{offer.title}</h3><p>{offer.description}</p><span>{offer.issued ?? 0} купонов · {offer.redeemed ?? 0} выдано</span></div></article>)}</div> : <p>Предложений пока нет. Когда организатор добавит ваше предложение в календарь, оно появится здесь.</p>}</section>}
   </main>;
 }
 
@@ -92,21 +93,23 @@ function QrScanner({ onRead, onError }: { onRead: (value: string) => void; onErr
   const video = useRef<HTMLVideoElement>(null); const controls = useRef<IScannerControls | null>(null);
   useEffect(() => {
     let active = true; const reader = new BrowserQRCodeReader();
-    void reader.decodeFromVideoDevice(undefined, video.current!, (result, error, scannerControls) => {
-      controls.current = scannerControls;
-      if (result && active) { active = false; onRead(result.getText()); }
-      if (error && error.name !== 'NotFoundException' && active) onError('Не удалось прочитать код. Проверьте доступ к камере.');
+    void selectPrimaryRearCamera().then((deviceId) => {
+      if (!active || !video.current) return;
+      return reader.decodeFromVideoDevice(deviceId, video.current, (result, error, scannerControls) => {
+        controls.current = scannerControls;
+        if (result && active) { active = false; onRead(result.getText()); }
+        if (error && error.name !== 'NotFoundException' && active) onError('Не удалось прочитать код. Проверьте доступ к камере.');
+      });
     }).catch(() => onError('Камера недоступна. Разрешите доступ или введите код вручную.'));
     return () => { active = false; controls.current?.stop(); };
   }, [onError, onRead]);
   return <video className="qr-video" ref={video} muted playsInline />;
 }
 
-function OrganizerPanel({ offers, partners, staff, isSuperadmin, authFetch, onReload, onPartnersReload, onStaffReload }: {
+function OrganizerPanel({ offers, partners, staff, authFetch, onReload, onPartnersReload, onStaffReload }: {
   offers: OfferRow[];
   partners: PartnerOption[];
   staff: StaffRow[];
-  isSuperadmin: boolean;
   authFetch: <T,>(url: string, init?: RequestInit) => Promise<T>;
   onReload: () => void;
   onPartnersReload: () => void;
@@ -151,15 +154,15 @@ function OrganizerPanel({ offers, partners, staff, isSuperadmin, authFetch, onRe
       <label>Сколько купонов доступно (пусто — без лимита)<input type="number" min="1" value={maxClaims} onChange={(event) => setMaxClaims(event.target.value)} /></label>
       {formError && <div className="inline-alert" role="alert">{formError}</div>}<button className="dialog-action">Сохранить предложение</button>
     </form></details>
-    <StaffManagement staff={staff} isSuperadmin={isSuperadmin} authFetch={authFetch} onReload={() => { onStaffReload(); onPartnersReload(); }} />
+    <StaffManagement staff={staff} authFetch={authFetch} onReload={() => { onStaffReload(); onPartnersReload(); }} />
   </section>;
 }
 
-function StaffManagement({ staff, isSuperadmin, authFetch, onReload }: { staff: StaffRow[]; isSuperadmin: boolean; authFetch: <T,>(url: string, init?: RequestInit) => Promise<T>; onReload: () => void }) {
-  const [name, setName] = useState(''); const [telegramId, setTelegramId] = useState(''); const [role, setRole] = useState<'partner' | 'organizer'>('partner'); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
+function StaffManagement({ staff, authFetch, onReload }: { staff: StaffRow[]; authFetch: <T,>(url: string, init?: RequestInit) => Promise<T>; onReload: () => void }) {
+  const [name, setName] = useState(''); const [telegramId, setTelegramId] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setError(''); setBusy(true);
-    try { await authFetch('/api/partner/staff', { method: 'POST', body: JSON.stringify({ name, telegramId, role }) }); setName(''); setTelegramId(''); setRole('partner'); onReload(); }
+    try { await authFetch('/api/partner/staff', { method: 'POST', body: JSON.stringify({ name, telegramId, role: 'partner' }) }); setName(''); setTelegramId(''); onReload(); }
     catch (cause) { setError((cause as Error).message); } finally { setBusy(false); }
   };
   const remove = async (member: StaffRow) => {
@@ -170,8 +173,8 @@ function StaffManagement({ staff, isSuperadmin, authFetch, onReload }: { staff: 
   };
   return <div className="staff-workspace"><div className="panel-title-row"><div><span className="section-kicker">КОМАНДА ГОРОДА</span><h2>Доступы</h2></div><span className="panel-count">{staff.length} активных</span></div>
     <p className="staff-help">Добавьте человека по Telegram ID. Ему не нужны пароль и регистрация — достаточно открыть кабинет из бота этого города.</p>
-    <div className="staff-list">{staff.map((member) => <article className="staff-row" key={member.id}><div className="staff-avatar">{member.name.slice(0, 1).toLocaleUpperCase('ru')}</div><div className="staff-person"><strong>{member.name}</strong><small>Telegram ID: {member.telegram_id || 'не привязан'} · {member.role === 'organizer' ? (member.isSuperadmin ? 'Главный администратор' : 'Администратор') : 'Партнёр'}</small></div>{!member.isSuperadmin && <button className="remove-staff" type="button" onClick={() => void remove(member)}>Убрать</button>}</article>)}</div>
-    <form className="staff-add-form" onSubmit={submit}><h3>Добавить в команду</h3><label>Имя или название организации<input value={name} onChange={(event) => setName(event.target.value)} placeholder="Например, Кофейня Север" required /></label><label>Telegram ID<input inputMode="numeric" pattern="[0-9]{5,15}" value={telegramId} onChange={(event) => setTelegramId(event.target.value.replace(/\D/g, ''))} placeholder="Например, 123456789" required /></label>{isSuperadmin && <label>Роль<select value={role} onChange={(event) => setRole(event.target.value as 'partner' | 'organizer')}><option value="partner">Партнёр</option><option value="organizer">Младший администратор</option></select></label>}<small>Человек может узнать свой ID командой <code>/id</code> у городского бота.</small>{error && <div className="inline-alert" role="alert">{error}</div>}<button className="dialog-action" disabled={busy}>{busy ? 'Добавляем…' : 'Добавить доступ'}</button></form>
+    <div className="staff-list">{staff.map((member) => <article className="staff-row" key={member.id}><div className="staff-avatar">{member.name.slice(0, 1).toLocaleUpperCase('ru')}</div><div className="staff-person"><strong>{member.name}</strong><small>Telegram ID: {member.telegram_id || 'не привязан'} · {member.role === 'organizer' ? ('Главный администратор') : 'Партнёр'}</small></div>{!member.isSuperadmin && <button className="remove-staff" type="button" onClick={() => void remove(member)}>Убрать</button>}</article>)}</div>
+    <form className="staff-add-form" onSubmit={submit}><h3>Добавить в команду</h3><label>Имя или название организации<input value={name} onChange={(event) => setName(event.target.value)} placeholder="Например, Кофейня Север" required /></label><label>Telegram ID<input inputMode="numeric" pattern="[0-9]{5,15}" value={telegramId} onChange={(event) => setTelegramId(event.target.value.replace(/\D/g, ''))} placeholder="Например, 123456789" required /></label><small>Человек может узнать свой ID командой <code>/id</code> у городского бота.</small>{error && <div className="inline-alert" role="alert">{error}</div>}<button className="dialog-action" disabled={busy}>{busy ? 'Добавляем…' : 'Добавить доступ'}</button></form>
   </div>;
 }
 

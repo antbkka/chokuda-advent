@@ -121,7 +121,10 @@ process.on('beforeExit', () => { void cleanup(); });
 rmSync(tunnelFile, { force: true });
 
 try {
-  if (!process.env.BOT_TOKEN_ROSTOV && !process.env.BOT_TOKEN_KRASNODAR) throw new Error('В .env не задан ни один BOT_TOKEN_ROSTOV или BOT_TOKEN_KRASNODAR.');
+  if (!process.env.BOT_TOKEN_ROSTOV && !process.env.BOT_TOKEN_KRASNODAR) throw new Error('В .env не задан ни один Telegram BOT_TOKEN.');
+  if (!process.env.BOT_TOKEN_KRASNODAR) {
+    console.warn('Предупреждение: BOT_TOKEN_KRASNODAR не задан. Краснодарский бот временно отключён; будет запущен только Ростов.');
+  }
   const api = await findApi();
   const configuredVite = api.port === configuredApiPort;
   let webPort = 5173;
@@ -152,8 +155,9 @@ try {
   mkdirSync(dirname(tunnelFile), { recursive: true });
   (await import('node:fs/promises')).writeFile(tunnelFile, tunnelUrl, 'utf8');
   console.log('\nTelegram Mini App доступен через временный HTTPS-адрес:');
-  console.log(`${tunnelUrl}/rostov`);
-  if (process.env.BOT_TOKEN_KRASNODAR) console.log(`${tunnelUrl}/krasnodar`);
+  console.log(`Ростов: ${tunnelUrl}/rostov`);
+  if (process.env.BOT_TOKEN_KRASNODAR) console.log(`Краснодар: ${tunnelUrl}/krasnodar`);
+  else console.log('Краснодар: временно отключён — BOT_TOKEN_KRASNODAR не задан.');
   console.log('Теперь отправьте /start своему городскому боту и нажмите «Открыть календарь».');
   console.log('Оставьте это окно открытым. Остановка Ctrl+C завершит туннель и адрес перестанет работать.');
   await new Promise((resolveWait) => {

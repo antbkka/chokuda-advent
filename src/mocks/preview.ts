@@ -9,6 +9,8 @@ export const previewPartners = [
 export const previewUsers = [
   'Алина Белова', 'Марк Иванов', 'Вера Петрова', 'Миша Соколов', 'Лена Орлова',
   'Саша Миронов', 'Ира Кузнецова', 'Даня Фёдоров', 'Ника Волкова', 'Лёша Смирнов',
+  'Полина Морозова', 'Роман Крылов', 'Катя Лебедева', 'Илья Назаров', 'Оля Власова',
+  'Тимур Абрамов', 'Соня Громова', 'Пётр Белов', 'Женя Комарова', 'Кирилл Осин',
 ];
 
 const previewGiftTitles = [
@@ -43,7 +45,7 @@ export const previewOffers: CalendarOffer[] = Array.from({ length: 24 }, (_, ind
     partner_id: partner.id,
     partner_name: partner.name,
     promo_code: `${partner.promo_code}-${String(day).padStart(2, '0')}`,
-    box_type: (['classic', 'red', 'green', 'gold', 'cardboard'] as const)[index % 5],
+    box_type: (['classic', 'red', 'green', 'gold', 'cardboard', 'contrast'] as const)[index % 6],
     animation_type: (['gift_lid', 'cardboard_fold', 'lid_lift', 'festive_glow'] as const)[index % 4],
     issued: [48, 39, 34, 26, 21, 15, 9][index] ?? 0,
     redeemed: [31, 28, 19, 14, 0, 0, 0][index] ?? 0,

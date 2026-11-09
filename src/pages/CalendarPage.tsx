@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { format } from 'date-fns';
 import { enUS, ru } from 'date-fns/locale';
-import { ArrowUpRight, Check, Gift, Snowflake } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Check, Gift, Snowflake } from 'lucide-react';
 import { AppHeader, MobileNav } from '../components/AppShell';
 import { DayCard } from '../components/calendar/DayCard';
 import { api, cityLabel, type CalendarOffer, type CalendarPayload, type CityId, type UserSession } from '../lib/api';
@@ -11,9 +11,10 @@ import { useUiStore } from '../lib/store';
 import { isTelegramWebApp } from '../lib/telegram';
 import { BottomSheet, Button, Card, Chip, EmptyState, ProgressBar, SkeletonLoader, useToast } from '../components/ui';
 
-type CouponResponse = { id: string; qr: string };
+type CouponResponse = { id: string; qr: string | null; redemptionCode?: string | null; redemptionFormat?: 'qr' | 'text' };
 
 export default function CalendarPage({ cityId, preview = false, previewData }: { cityId: CityId; preview?: boolean; previewData?: { city: CalendarPayload['city']; offers: CalendarOffer[] } }) {
+  const location = useLocation();
   const t = useT();
   const language = useUiStore((state) => state.language);
   const user = useUiStore((state) => state.user);
@@ -27,7 +28,7 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
   const [openingDay, setOpeningDay] = useState<number | null>(null);
   const [viewedDays, setViewedDays] = useState<Set<number>>(() => new Set());
   const openTimer = useRef<number | null>(null);
-  const [qr, setQr] = useState<string | null>(null);
+  const [qr, setQr] = useState<string | null>(null); const [redemptionCode, setRedemptionCode] = useState<string | null>(null);
   const [claiming, setClaiming] = useState(false);
   const [message, setMessage] = useState('');
   const campaign = useMemo(() => preview ? new Date(2025, 11, 1) : new Date(new Date().getFullYear(), 11, 1), [preview]);
@@ -46,8 +47,8 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
     setBusy(true); setLoadError('');
     const sessionRequest = api<UserSession>('/api/auth/session', cityId).then((session) => {
       if (!alive) return;
-      if (session.user) setUser({ id: session.user.id, name: session.user.name, role: 'user' });
-      if (session.partner) setUser({ id: session.partner.id, name: session.partner.name, role: session.partner.role, isSuperadmin: session.partner.isSuperadmin });
+      if (session.user) setUser({ id: session.user.id, name: session.user.name, role: 'user', photoUrl: session.user.photoUrl });
+      if (session.partner) setUser({ id: session.partner.id, name: session.partner.name, role: session.partner.role, isSuperadmin: session.partner.isSuperadmin, photoUrl: session.partner.photoUrl });
     });
     const calendarRequest = isTelegramWebApp()
       ? api<CalendarPayload>(`/api/calendar/${cityId}`, cityId).then((data) => {
@@ -59,7 +60,14 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
       : Promise.resolve();
     Promise.all([sessionRequest, calendarRequest]).catch((error: Error) => { if (alive) setLoadError(error.message); }).finally(() => { if (alive) setBusy(false); });
     return () => { alive = false; };
-  }, [cityId, language, preview, previewData, setOpenedDays, setUser]);
+  }, [cityId, language, preview, previewData, setOpenedDays, setUser, location.pathname]);
+  useEffect(() => {
+    if (!selected || preview || !isTelegramWebApp()) return;
+    const sync = () => { void refresh(); };
+    window.addEventListener('focus', sync);
+    document.addEventListener('visibilitychange', sync);
+    return () => { window.removeEventListener('focus', sync); document.removeEventListener('visibilitychange', sync); };
+  }, [selected, preview, cityId]);
   useEffect(() => () => { if (openTimer.current !== null) window.clearTimeout(openTimer.current); }, []);
 
   const offers = preview ? previewData?.offers ?? [] : calendar?.offers ?? [];
@@ -74,6 +82,7 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
     if (preview) { setCalendar({ city: previewData?.city ?? { id: cityId, name: cityLabel(cityId, language) }, doors: 24, offers: previewData?.offers ?? [] }); return; }
     const data = await api<CalendarPayload>(`/api/calendar/${cityId}`, cityId);
     setCalendar(data); setOpenedDays(data.offers.filter((offer) => offer.coupon).map((offer) => offer.door));
+    if (selected) { const refreshed = data.offers.find((offer) => offer.id === selected.id); if (refreshed) setSelected(refreshed); }
   };
 
   const openDay = (day: number) => {
@@ -86,7 +95,7 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
     openTimer.current = window.setTimeout(() => {
       setViewedDays((current) => new Set(current).add(day));
       setOpeningDay(null); setSelected(offer);
-      if (!preview && offer.coupon) api<{ qr: string }>(`/api/coupons/${offer.coupon.id}/qr`, cityId).then((result) => setQr(result.qr)).catch((error: Error) => showToast(error.message, 'error'));
+      if (!preview && offer.coupon && offer.coupon.status !== 'redeemed') api<{ qr: string | null; redemptionCode?: string | null; redemptionFormat?: 'qr' | 'text' }>(`/api/coupons/${offer.coupon.id}/qr`, cityId).then((result) => { setQr(result.qr); setRedemptionCode(result.redemptionCode ?? null); }).catch((error: Error) => showToast(error.message, 'error'));
     }, reducedMotion ? 1 : 840);
   };
 
@@ -96,7 +105,7 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
     setClaiming(true);
     try {
       const result = await api<CouponResponse>(`/api/offers/${selected.id}/claim`, cityId, { method: 'POST' });
-      setQr(result.qr);
+      setQr(result.qr); setRedemptionCode(result.redemptionCode ?? null);
       setMessage('');
       await refresh();
     } catch (error) { showToast((error as Error).message || t('errorGeneric'), 'error'); }
@@ -127,14 +136,14 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
       </div>}
     </section>
 
-    <div className="calendar-footer"><span>{user?.name ?? t('appName')}</span><Link to={preview ? '/preview/partner' : `/${cityId}/partner`}>{t('cabinet')} <ArrowUpRight size={15} /></Link></div>
+    <div className="calendar-footer"><span>{user?.name ?? t('appName')}</span></div>
   </main><MobileNav cityId={cityId} preview={preview} />
 
     <BottomSheet open={Boolean(selected)} onOpenChange={(open) => { if (!open) { setSelected(null); setQr(null); } }} title={selected?.title ?? t('gift')} description={selected ? `${t('day')} ${String(selected.door).padStart(2, '0')} · ${selected.partner_name ?? cityName}` : undefined}>
       {selected && <div className="gift-sheet-content">
         <div className="gift-sheet__art" aria-hidden="true">{selected.image_url ? <img src={selected.image_url} alt="" /> : <Gift />}</div>
         <div className="gift-sheet__copy"><Chip tone="accent">{t('gift')} · {String(selected.door).padStart(2, '0')}</Chip><p>{selected.description}</p>{selected.terms && <p className="gift-terms"><strong>{t('terms')}</strong>{selected.terms}</p>}</div>
-        {qr ? <div className="coupon-qr"><img src={qr} alt="QR code for this gift" /><p>{language === 'ru' ? 'Покажите QR-код сотруднику партнёра. Он действует один раз.' : 'Show this QR code to the partner. It can be redeemed once.'}</p></div> : selected.coupon?.status === 'redeemed' ? <div className="inline-message inline-message--success"><Check size={17} />{t('redeemed')}</div> : message ? <div className="inline-message inline-message--success"><Check size={17} />{message}</div> : <Button size="lg" onClick={() => void claimGift()} disabled={claiming || selected.expired}>{claiming ? t('loading') : selected.expired ? (language === 'ru' ? 'Срок предложения истёк' : 'Offer expired') : t('getGift')}</Button>}
+        {selected.coupon?.status === 'redeemed' ? <div className="inline-message inline-message--success"><Check size={17} />Подарок получен</div> : redemptionCode ? <div className="coupon-code-card"><code>{redemptionCode}</code><Button size="sm" variant="secondary" onClick={() => void navigator.clipboard.writeText(redemptionCode)}>Скопировать код</Button><p>Покажите код сотруднику заведения</p></div> : qr ? <div className="coupon-qr"><img src={qr} alt="QR code for this gift" /><p>{language === 'ru' ? 'Покажите QR-код сотруднику партнёра. Он действует один раз.' : 'Show this QR code to the partner. It can be redeemed once.'}</p></div> : message ? <div className="inline-message inline-message--success"><Check size={17} />{message}</div> : <Button size="lg" onClick={() => void claimGift()} disabled={claiming || selected.expired}>{claiming ? t('loading') : selected.expired ? (language === 'ru' ? 'Срок предложения истёк' : 'Offer expired') : t('getGift')}</Button>}
       </div>}
     </BottomSheet>
   </div>;

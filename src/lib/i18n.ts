@@ -1,11 +1,12 @@
+import { useCallback } from 'react';
 import { useUiStore } from './store';
 
 const messages = {
   ru: {
-    appName: 'Адвент', december: 'Декабрь', opened: 'Открыто', of: 'из', days: 'дней',
+    appName: 'CHOKUDA', december: 'Декабрь', opened: 'Открыто', of: 'из', days: 'дней',
     calendar: 'Календарь', admin: 'Админ-панель', partner: 'Партнёр', profile: 'Профиль',
-    system: 'Система', light: 'Светлая', dark: 'Тёмная', winter: 'Зима', neutral: 'Нейтральная',
-    theme: 'Тема', seasonal: 'Сезонный акцент', cityRostov: 'Ростов-на-Дону', cityKrasnodar: 'Краснодар',
+    system: 'Система', light: 'Светлая', dark: 'Тёмная', winter: 'Снег включён', neutral: 'Без снега',
+    theme: 'Тема', seasonal: 'Снегопад', cityRostov: 'Ростов-на-Дону', cityKrasnodar: 'Краснодар',
     open: 'Открыть', closed: 'Скоро', backlog: 'Можно открыть', today: 'Сегодня', locked: 'Откроется',
     gift: 'Подарок дня', getGift: 'Получить подарок', close: 'Закрыть', terms: 'Условия',
     noOffer: 'Подарок ещё готовится', noOfferHint: 'Загляните сюда позже — партнёр скоро добавит предложение.',
@@ -26,14 +27,14 @@ const messages = {
     expiresAt: 'Действует до', claimLimit: 'Лимит активаций', unlimited: 'Без лимита', save: 'Сохранить', cancel: 'Отмена',
     published: 'Опубликовано', draft: 'Черновик', scheduled: 'Запланировано', hidden: 'Скрыто',
     searchPartners: 'Найти партнёра', addPartner: 'Добавить партнёра', addStaff: 'Добавить участника команды',
-    name: 'Имя', telegramId: 'Telegram ID', role: 'Роль', juniorAdmin: 'Младший администратор',
+    name: 'Имя', telegramId: 'Telegram ID', role: 'Роль',
     remove: 'Убрать доступ', partnerStatus: 'Статус партнёра', search: 'Поиск', all: 'Все',
     promocodesTitle: 'Промокоды и выдачи', promocodesHint: 'Использование предложений по партнёрам.',
     openedCount: 'Открыто', ctr: 'Конверсия', copyCode: 'Скопировать код', copied: 'Код скопирован',
     myGifts: 'Ваши подарки', giftsHint: 'Промокоды, которые гости получают по вашим предложениям.',
     stats: 'Статистика', contact: 'Связаться с нами', noGifts: 'Подарков пока нет', noGiftsHint: 'Организатор добавит ваши предложения в календарь — они появятся здесь.',
     openDays: 'Открыто дней', activatedCodes: 'Активировано промокодов', noActivity: 'Пока нет открытий',
-    noPartners: 'Партнёры не найдены', noPartnersHint: 'Добавьте первого партнёра по его Telegram ID.',
+    noPartners: 'Партнёры не найдены', noPartnersHint: 'Создайте одноразовую ссылку-приглашение и отправьте её партнёру.',
     noStaff: 'Пока нет команды', noStaffHint: 'Добавляйте партнёров и администраторов прямо здесь.',
     errorGeneric: 'Не удалось выполнить запрос. Проверьте соединение и попробуйте снова.',
     saved: 'Изменения сохранены', offerSaved: 'Подарок сохранён', publishedAll: 'Все предложения опубликованы',
@@ -41,17 +42,19 @@ const messages = {
     statusActive: 'Работает', statusPaused: 'Приостановлен', issuedLabel: 'выдано',
     back: 'Назад', menu: 'Меню', city: 'Город', signOut: 'Выйти', noImage: 'Без изображения',
     connectedBotMissing: 'Ссылка на городской бот пока не настроена.', preview: 'Предпросмотр',
-    boxClassic: 'Классическая подарочная коробка', boxRed: 'Красная коробка', boxGreen: 'Зелёная коробка', boxGold: 'Золотая коробка', boxCardboard: 'Картонное окошко',
+    redeemCoupon: 'Проверка купона', scanCode: 'Сканировать QR', stopCamera: 'Остановить камеру', couponCode: 'Код купона', enterCouponCode: 'Введите код из QR', checking: 'Проверяем…', checkCode: 'Проверить', codeIsValid: 'Код действителен', codeAlreadyRedeemed: 'Код уже использован', codeInvalid: 'Код недействителен', confirmRedemption: 'Подтвердить выдачу', cameraUnavailable: 'Камера недоступна. Введите код вручную.', couponMarkedRedeemed: 'Купон отмечен как использованный', partnerAccount: 'Кабинет партнёра', scanGuestCoupon: 'Отсканируйте QR-код гостя или введите код вручную.',
+    boxClassic: 'Классическая подарочная коробка', boxRed: 'Красная коробка', boxGreen: 'Зелёная коробка', boxGold: 'Золотая коробка', boxCardboard: 'Картонное окошко', boxContrast: 'Контрастная крышка',
+    animationGiftLidHint: 'Крышка плавно откидывается в сторону.', animationCardboardHint: 'Перфорированная створка отгибается.', animationLiftHint: 'Крышка отделяется и поднимается.', animationGlowHint: 'Мягкое свечение сопровождает раскрытие.',
     animationGiftLid: 'Крышка откидывается', animationCardboard: 'Отгибается картонная створка', animationLift: 'Крышка приподнимается', animationGlow: 'Праздничное свечение',
     boxAppearance: 'Оформление коробки', replayAnimation: 'Повторить анимацию',
     boxDesign: 'Дизайн коробки', chooseBox: 'Выберите коробку', openingAnimation: 'Анимация открытия', chooseAnimation: 'Выберите анимацию',
     previewMode: 'Режим предпросмотра', switchLanguage: 'Язык интерфейса',
   },
   en: {
-    appName: 'Advent', december: 'December', opened: 'Opened', of: 'of', days: 'days',
+    appName: 'CHOKUDA', december: 'December', opened: 'Opened', of: 'of', days: 'days',
     calendar: 'Calendar', admin: 'Admin panel', partner: 'Partner', profile: 'Profile',
-    system: 'System', light: 'Light', dark: 'Dark', winter: 'Winter', neutral: 'Neutral',
-    theme: 'Theme', seasonal: 'Seasonal accent', cityRostov: 'Rostov-on-Don', cityKrasnodar: 'Krasnodar',
+    system: 'System', light: 'Light', dark: 'Dark', winter: 'Snow on', neutral: 'Snow off',
+    theme: 'Theme', seasonal: 'Snowfall', cityRostov: 'Rostov-on-Don', cityKrasnodar: 'Krasnodar',
     open: 'Open', closed: 'Soon', backlog: 'Available', today: 'Today', locked: 'Opens',
     gift: 'Gift of the day', getGift: 'Get gift', close: 'Close', terms: 'Terms',
     noOffer: 'Your gift is being prepared', noOfferHint: 'Check back later — a local partner will add an offer soon.',
@@ -72,14 +75,14 @@ const messages = {
     expiresAt: 'Expires at', claimLimit: 'Claim limit', unlimited: 'Unlimited', save: 'Save', cancel: 'Cancel',
     published: 'Published', draft: 'Draft', scheduled: 'Scheduled', hidden: 'Hidden',
     searchPartners: 'Search partners', addPartner: 'Add partner', addStaff: 'Add team member',
-    name: 'Name', telegramId: 'Telegram ID', role: 'Role', juniorAdmin: 'Junior admin',
+    name: 'Name', telegramId: 'Telegram ID', role: 'Role',
     remove: 'Remove access', partnerStatus: 'Partner status', search: 'Search', all: 'All',
     promocodesTitle: 'Promo codes and redemptions', promocodesHint: 'Offer usage by partner.',
     openedCount: 'Opened', ctr: 'Conversion', copyCode: 'Copy code', copied: 'Code copied',
     myGifts: 'Your gifts', giftsHint: 'Promo codes guests receive through your offers.',
     stats: 'Statistics', contact: 'Contact us', noGifts: 'No gifts yet', noGiftsHint: 'The organizer will add your offers to the calendar.',
     openDays: 'Days opened', activatedCodes: 'Promo codes activated', noActivity: 'No activity yet',
-    noPartners: 'No partners found', noPartnersHint: 'Add the first partner using their Telegram ID.',
+    noPartners: 'No partners found', noPartnersHint: 'Create a one-time invitation link and send it to the partner.',
     noStaff: 'No team members yet', noStaffHint: 'Add partners and admins right here.',
     errorGeneric: 'The request failed. Check your connection and try again.',
     saved: 'Changes saved', offerSaved: 'Gift saved', publishedAll: 'All offers published',
@@ -87,7 +90,9 @@ const messages = {
     statusActive: 'Active', statusPaused: 'Paused', issuedLabel: 'redeemed',
     back: 'Back', menu: 'Menu', city: 'City', signOut: 'Sign out', noImage: 'No image',
     connectedBotMissing: 'The city bot link is not configured yet.', preview: 'Preview',
-    boxClassic: 'Classic gift box', boxRed: 'Red festive box', boxGreen: 'Green ribbon box', boxGold: 'Golden gift box', boxCardboard: 'Perforated cardboard door',
+    redeemCoupon: 'Coupon verification', scanCode: 'Scan QR code', stopCamera: 'Stop camera', couponCode: 'Coupon code', enterCouponCode: 'Enter code from QR', checking: 'Checking…', checkCode: 'Check code', codeIsValid: 'Code is valid', codeAlreadyRedeemed: 'Code already redeemed', codeInvalid: 'Code is invalid', confirmRedemption: 'Confirm redemption', cameraUnavailable: 'Camera unavailable. Enter the code manually.', couponMarkedRedeemed: 'Coupon marked as redeemed', partnerAccount: 'Partner account', scanGuestCoupon: 'Scan a guest QR code or enter the code manually.',
+    boxClassic: 'Classic gift box', boxRed: 'Red festive box', boxGreen: 'Green ribbon box', boxGold: 'Golden gift box', boxCardboard: 'Perforated cardboard door', boxContrast: 'Contrast lid',
+    animationGiftLidHint: 'The lid swings smoothly to the side.', animationCardboardHint: 'The perforated flap folds back.', animationLiftHint: 'The lid lifts away from the box.', animationGlowHint: 'A soft glow accompanies the reveal.',
     animationGiftLid: 'Lid swings aside', animationCardboard: 'Fold the cardboard flap', animationLift: 'Lift the lid', animationGlow: 'Soft festive glow',
     boxAppearance: 'Box appearance', replayAnimation: 'Replay animation',
     boxDesign: 'Box design', chooseBox: 'Choose a box', openingAnimation: 'Opening animation', chooseAnimation: 'Choose an animation',
@@ -98,5 +103,5 @@ const messages = {
 export type MessageKey = keyof typeof messages.ru;
 export function useT() {
   const language = useUiStore((state) => state.language);
-  return (key: MessageKey) => messages[language][key] ?? messages.ru[key];
+  return useCallback((key: MessageKey) => messages[language][key] ?? messages.ru[key], [language]);
 }

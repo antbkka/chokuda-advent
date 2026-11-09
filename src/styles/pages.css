@@ -1,4 +1,4 @@
-.header-inner { display:flex; width:min(100%,1440px); min-height:68px; align-items:center; gap:24px; margin:auto; padding:8px clamp(16px,4vw,48px); }
+.header-inner { display:flex; width:min(100%,1440px); min-height:68px; align-items:center; gap:24px; margin:auto; padding:8px var(--page-gutter); }
 .brand-lockup { display:flex; min-width:190px; align-items:center; gap:10px; }
 .brand-mark { display:grid; width:38px; height:38px; place-items:center; border:1px solid var(--border-subtle); border-radius:13px; background:var(--accent-soft); color:var(--accent); }
 .brand-lockup strong,.brand-lockup small { display:block; }.brand-lockup strong { font-size:14px; letter-spacing:-.02em; }.brand-lockup small { margin-top:1px; color:var(--text-secondary); font-size:10px; }
@@ -23,3 +23,215 @@
 .day-tile:active:not(:disabled),.ui-button:active:not(:disabled) { transform:scale(.98); }
 @keyframes day-enter { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .day-grid-item,.ui-toast { animation:none; }.ui-progress__fill { transition:none; } }
+
+/* CHOKUDA holiday experience: compact, card-first mobile layout. */
+.holiday-page { width: min(100%, 860px); display: grid; gap: 22px; padding-top: clamp(22px, 4vw, 38px); }
+.holiday-heading { align-items: flex-start; margin: 0; }
+.holiday-heading h1 { margin: 4px 0 5px; font-size: clamp(25px, 5vw, 34px); letter-spacing: -.045em; }
+.holiday-heading p { max-width: 560px; margin: 0; color: var(--text-secondary); font-size: 14px; }
+.holiday-section { display: grid; min-width: 0; gap: 12px; }
+.holiday-section-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.holiday-section-title h2 { margin: 0; font-size: clamp(19px, 4vw, 24px); letter-spacing: -.04em; }
+.holiday-card { display: grid; min-width: 0; gap: 15px; padding: clamp(15px, 3vw, 22px); }
+.holiday-card-heading { display: flex; align-items: flex-start; gap: 12px; }
+.holiday-card-heading h2 { margin: 0 0 4px; font-size: 17px; letter-spacing: -.035em; }
+.holiday-card-heading p { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
+.holiday-card-icon,.holiday-collage-icon { display: grid; width: 38px; height: 38px; flex: 0 0 auto; place-items: center; border-radius: 12px; background: var(--accent-soft); color: var(--accent); }
+.holiday-compose-card .ui-textarea { min-height: 94px; }
+.holiday-compose-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.holiday-compose-footer > span { color: var(--text-tertiary); font-size: 11px; }
+.holiday-inline-empty { display: flex; align-items: flex-start; gap: 9px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-soft); color: var(--text-secondary); padding: 12px; font-size: 12px; }
+.holiday-inline-empty svg { flex: 0 0 auto; color: var(--accent); }
+.holiday-section-block { display: grid; gap: 10px; }
+.received-wishes,.sent-wishes { display: grid; gap: 9px; }
+.received-wish-card { display: grid; grid-template-columns: 38px minmax(0,1fr); align-items: start; gap: 8px 12px; padding: 14px; }
+.received-wish-card p { grid-column: 2; margin: 0; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.received-wish-card small { grid-column: 2; color: var(--text-tertiary); font-size: 10px; }
+.sent-wish-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 15px; }
+.sent-wish-row p { min-width: 0; margin: 0; color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.holiday-task-list { display: grid; gap: 10px; }
+.holiday-task-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 16px; }
+.holiday-task-copy { display: grid; min-width: 0; justify-items: start; gap: 6px; }
+.holiday-task-copy h3 { margin: 0; font-size: 16px; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.holiday-task-copy p { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.45; }
+.holiday-task-limit { color: var(--text-tertiary); font-size: 10px; }
+.holiday-task-card > .ui-button { flex: 0 0 auto; }
+.holiday-empty-card { padding: 6px; }
+.holiday-empty-card .ui-empty { padding: 18px 16px; }
+.holiday-album-card { gap: 14px; }
+.holiday-card-heading-inline { display: flex; align-items: center; gap: 9px; }
+.holiday-card-heading-inline > svg { color: var(--accent); }
+.holiday-card-heading-inline h2 { margin: 0; font-size: 19px; letter-spacing: -.04em; }
+.holiday-photo-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+.holiday-photo-card { display: grid; min-width: 0; align-content: start; gap: 7px; border: 1px solid var(--border-subtle); border-radius: 14px; background: var(--bg-soft); padding: 9px; }
+.holiday-photo-card > a { display: block; overflow: hidden; border-radius: 9px; background: var(--bg-elevated); aspect-ratio: 4/3; }
+.holiday-photo-card img { width: 100%; height: 100%; object-fit: cover; }
+.holiday-photo-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-tertiary); font-size: 9px; }
+.holiday-photo-meta strong { color: var(--text-secondary); font-size: 10px; }
+.holiday-photo-card p { margin: 0; font-size: 12px; font-weight: 650; }
+.holiday-photo-card small { color: var(--text-secondary); font-size: 10px; overflow-wrap: anywhere; }
+.holiday-photo-card .ui-button { justify-self: start; }
+.holiday-album-empty { display: flex; align-items: center; gap: 14px; border: 1px dashed var(--border-strong); border-radius: 14px; background: var(--bg-soft); padding: 17px; }
+.holiday-album-empty > svg { width: 32px; height: 32px; flex: 0 0 auto; color: var(--accent); }
+.holiday-album-empty > div { display: grid; gap: 3px; }
+.holiday-album-empty strong { font-size: 13px; }
+.holiday-album-empty span { color: var(--text-secondary); font-size: 11px; }
+.holiday-collage-card { display: flex; align-items: center; gap: 11px; border: 1px solid var(--border-subtle); border-radius: 14px; background: var(--bg-soft); padding: 12px; }
+.holiday-collage-card > div { display: grid; min-width: 0; flex: 1; gap: 3px; }
+.holiday-collage-card strong { font-size: 12px; }
+.holiday-collage-card span:not(.holiday-collage-icon) { color: var(--text-secondary); font-size: 10px; line-height: 1.4; }
+.holiday-collage-card > .ui-chip { flex: 0 0 auto; }
+.holiday-loading { display: grid; gap: 8px; }
+.holiday-loading span { height: 78px; border-radius: 14px; background: var(--bg-soft); animation: shimmer 1.6s ease infinite; }
+.nav-unread { position: absolute; top: 2px; right: calc(50% - 27px); display: grid; min-width: 17px; height: 17px; place-items: center; border: 1px solid var(--bg-primary); border-radius: 999px; background: var(--accent); color: #111; padding: 0 4px; font-size: 9px; font-style: normal; font-weight: 800; line-height: 1; }
+.glass-bottom-nav a { position: relative; min-width: 0; flex: 1; padding-inline: 4px; }
+.notification-toast { position: fixed; z-index: 160; top: max(12px, env(safe-area-inset-top)); left: 50%; display: flex; width: min(460px, calc(100vw - 28px)); align-items: flex-start; gap: 11px; transform: translateX(-50%); border: 1px solid var(--border-strong); border-radius: 17px; background: var(--bg-elevated); color: var(--text-primary); box-shadow: var(--shadow-float); padding: 13px 42px 13px 13px; animation: notification-in 260ms cubic-bezier(.2,.8,.2,1) both; }
+.notification-toast__icon { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border-radius: 11px; background: var(--accent-soft); color: var(--accent); }
+.notification-toast__copy { display: grid; min-width: 0; gap: 4px; }
+.notification-toast__copy strong { font-size: 12px; }
+.notification-toast__copy > span { color: var(--text-secondary); font-size: 11px; line-height: 1.4; }
+.notification-toast__copy button { justify-self: start; border: 0; background: transparent; color: var(--accent); padding: 3px 0 0; font-size: 11px; font-weight: 750; cursor: pointer; }
+.notification-toast__close { position: absolute; top: 8px; right: 8px; display: grid; width: 28px; height: 28px; place-items: center; border: 0; border-radius: 50%; background: var(--bg-soft); color: var(--text-secondary); cursor: pointer; }
+.notification-toast__count { position: absolute; right: 11px; bottom: 11px; color: var(--text-tertiary); font-size: 9px; }
+@keyframes notification-in { from { opacity: 0; transform: translate(-50%,-12px) scale(.98); } to { opacity: 1; transform: translate(-50%,0) scale(1); } }
+.camera-open { overflow: hidden !important; overscroll-behavior: none; height: 100%; }
+.camera-overlay { position: fixed; z-index: 200; inset: 0; display: grid; min-height: 100vh; min-height: 100dvh; overflow: hidden; background: #090a09; color: #fff8ee; animation: camera-overlay-in 220ms ease-out both; }
+.camera-panel { display: grid; width: 100%; height: 100vh; height: 100dvh; min-height: 0; grid-template-rows: auto minmax(0,1fr) auto; animation: camera-panel-in 360ms cubic-bezier(.18,.8,.2,1) both; }
+.camera-topbar { display: flex; min-height: calc(58px + env(safe-area-inset-top)); align-items: center; gap: 12px; padding: max(10px,env(safe-area-inset-top)) 16px 10px; background: #111311; border-bottom: 1px solid rgba(255,255,255,.1); }
+.camera-close { display: grid; width: 40px; height: 40px; flex: 0 0 auto; place-items: center; border: 1px solid rgba(255,255,255,.14); border-radius: 50%; background: rgba(255,255,255,.06); color: #fff8ee; cursor: pointer; }
+.camera-topbar > div { display: grid; min-width: 0; flex: 1; gap: 2px; }
+.camera-topbar > div span { color: #d6f34a; font-size: 9px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
+.camera-topbar > div strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.camera-topbar__mark { color: rgba(255,248,238,.62); font-family: var(--font-heading); font-size: 10px; letter-spacing: -.03em; }
+.camera-viewfinder { position: relative; display: grid; min-height: 0; place-items: center; overflow: hidden; background: #050605; }
+.camera-video,.camera-preview { display: block; width: 100%; height: 100%; max-height: 100%; object-fit: contain; }
+.camera-viewfinder__corners { position: absolute; inset: 18px; pointer-events: none; }
+.camera-viewfinder__corners i { position: absolute; width: 24px; height: 24px; border-color: rgba(214,243,74,.85); border-style: solid; }
+.camera-viewfinder__corners i:nth-child(1) { top: 0; left: 0; border-width: 2px 0 0 2px; border-radius: 7px 0 0; }
+.camera-viewfinder__corners i:nth-child(2) { top: 0; right: 0; border-width: 2px 2px 0 0; border-radius: 0 7px 0 0; }
+.camera-viewfinder__corners i:nth-child(3) { right: 0; bottom: 0; border-width: 0 2px 2px 0; border-radius: 0 0 7px; }
+.camera-viewfinder__corners i:nth-child(4) { bottom: 0; left: 0; border-width: 0 0 2px 2px; border-radius: 0 0 0 7px; }
+.camera-error { position: absolute; right: 18px; bottom: 18px; left: 18px; border: 1px solid rgba(255,255,255,.15); border-radius: 12px; background: rgba(15,16,15,.9); color: #fff8ee; padding: 13px; text-align: center; font-size: 12px; }
+.camera-controls { display: grid; justify-items: center; gap: 12px; border-top: 1px solid rgba(255,255,255,.1); background: #111311; padding: 14px 18px max(18px, env(safe-area-inset-bottom)); }
+.camera-controls > p { margin: 0; color: rgba(255,248,238,.78); font-size: 12px; }
+.camera-options { display: flex; justify-content: center; gap: 8px; }
+.camera-overlay .ui-button--secondary { border-color: rgba(255,255,255,.16); background: #242724; color: #fff8ee; }
+.camera-shutter { display: grid; width: 68px; height: 68px; place-items: center; border: 4px solid rgba(214,243,74,.95); border-radius: 50%; background: transparent; cursor: pointer; transition: transform 130ms ease, opacity 130ms ease; }
+.camera-shutter span { width: 48px; height: 48px; border-radius: 50%; background: #d6f34a; }
+.camera-shutter:active { transform: scale(.94); }
+.camera-shutter:disabled { opacity: .35; cursor: not-allowed; }
+.camera-controls > small { color: rgba(255,248,238,.52); font-size: 10px; }
+.camera-actions { display: flex; width: min(100%,420px); gap: 10px; }
+.camera-actions > * { min-width: 0; flex: 1; }
+@keyframes camera-overlay-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes camera-panel-in { from { opacity: .7; transform: scale(.975) translateY(14px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+@media (max-width: 420px) {
+  .holiday-task-card { align-items: stretch; flex-direction: column; }
+  .holiday-task-card > .ui-button { width: 100%; }
+  .holiday-card-heading h2 { font-size: 15px; }
+  .holiday-photo-grid { gap: 8px; }
+  .holiday-photo-card { padding: 7px; }
+  .holiday-compose-footer { align-items: flex-end; }
+  .holiday-compose-footer .ui-button { padding-inline: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .camera-overlay,.camera-panel,.notification-toast { animation: none !important; } }
+
+.holiday-collage-card--ready { color: inherit; cursor: pointer; transition: border-color 160ms ease, transform 160ms ease; }
+.holiday-collage-card--ready:hover { border-color: var(--accent); transform: translateY(-1px); }
+.holiday-collage-card--ready .ui-chip { flex: 0 0 auto; }
+.holiday-wish-editor { display: grid; gap: 10px; border-top: 1px solid var(--border-subtle); padding-top: 14px; }
+.holiday-compose-footer > div { display: flex; align-items: center; gap: 8px; }
+
+/* Readable staff administration and moderation cards */
+.staff-tools--search { margin-top: 14px; padding: 0; background: transparent; border: 0; box-shadow: none; }
+.invite-form-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(180px, .9fr) auto; align-items: end; gap: 12px; }
+.invite-share-panel { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 15px; border: 1px solid var(--border-subtle); border-radius: 15px; background: var(--bg-soft); }
+.invite-share-panel > div:first-child { display: grid; min-width: 0; gap: 6px; }
+.invite-share-panel strong { font-size: 15px; }
+.invite-share-panel span { color: var(--text-secondary); font-size: 13px; }
+.invite-share-panel code { overflow-wrap: anywhere; color: var(--accent); font-size: 12px; }
+.invite-share-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 8px; }
+.staff-group { margin-top: 24px; }
+.staff-group-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.staff-group-heading h3 { margin: 0; font-size: 18px; }
+.staff-row { min-width: 0; }
+.staff-row strong { font-size: 15px; line-height: 1.35; }
+.staff-row small { font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.moderation-heading { margin-top: 30px; }
+.admin-title-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.moderation-list { display: grid; gap: 12px; margin-top: 14px; }
+.moderation-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; padding: 17px; }
+.moderation-card-copy { display: grid; min-width: 0; gap: 8px; }
+.moderation-card-title { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.moderation-card-title strong { font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
+.moderation-card-copy p { margin: 0; color: var(--text-primary); font-size: 16px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.moderation-meta { color: var(--text-secondary); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.moderation-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; padding-top: 4px; }
+.moderation-photo-preview { display: block; width: 100%; max-width: 260px; overflow: hidden; border-radius: 13px; background: var(--bg-soft); }
+.moderation-photo-preview img { display: block; width: 100%; max-height: 320px; object-fit: contain; }
+.moderation-card--photo { grid-template-columns: minmax(130px, 220px) minmax(0, 1fr); align-items: start; gap: 14px; }
+.moderation-card--photo .moderation-actions { grid-column: 1 / -1; }
+.moderation-card--wish { gap: 10px; }
+@media (max-width: 767px) {
+  .invite-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .invite-share-panel { align-items: stretch; flex-direction: column; }
+  .invite-share-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .admin-title-actions { justify-content: flex-start; }
+  .moderation-card { padding: 14px; }
+  .moderation-card-copy p { font-size: 15px; }
+  .moderation-meta { font-size: 13px; }
+  .moderation-card--photo { grid-template-columns: 106px minmax(0, 1fr); gap: 11px; }
+  .moderation-photo-preview { width: 106px; max-width: 106px; }
+  .moderation-photo-preview img { width: 106px; height: 120px; object-fit: cover; }
+  .moderation-actions { width: 100%; }
+  .moderation-actions .ui-button { flex: 1 1 auto; }
+  .staff-row { flex-wrap: wrap; align-items: center; }
+  .staff-row > span:nth-child(2) { flex-basis: calc(100% - 65px); }
+  .staff-row strong { font-size: 15px; }
+  .staff-row small { font-size: 13px; }
+}
+@media (max-width: 390px) {
+  .invite-share-actions { grid-template-columns: 1fr; }
+  .moderation-card--photo { grid-template-columns: 1fr; }
+  .moderation-photo-preview { width: 100%; max-width: none; }
+  .moderation-photo-preview img { width: 100%; max-height: 250px; height: auto; object-fit: contain; }
+}
+
+.holiday-page, .holiday-section, .holiday-card, .holiday-compose-card,
+.holiday-task-list, .holiday-task-card, .holiday-wish-editor { min-width: 0; max-width: 100%; }
+.holiday-card-heading > div { min-width: 0; overflow-wrap: anywhere; }
+.holiday-compose-footer, .holiday-compose-footer > div { min-width: 0; flex-wrap: wrap; }
+.holiday-compose-footer > div { justify-content: flex-end; }
+@media (max-width: 390px) {
+  .holiday-card { padding: 14px; }
+  .holiday-card-heading { gap: 9px; }
+  .holiday-card-heading h2 { font-size: 16px; }
+  .holiday-compose-footer { align-items: flex-start; }
+  .holiday-compose-footer > div { width: 100%; }
+  .holiday-compose-footer .ui-button { flex: 1 1 auto; }
+}
+
+
+/* Authenticated collage preview stays inside the Telegram Mini App. */
+.holiday-collage-card--ready { width: 100%; border: 1px solid var(--border-subtle); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.holiday-collage-card--ready:disabled { opacity: .72; cursor: wait; }
+.holiday-collage-copy { display: grid; min-width: 0; gap: 4px; flex: 1; }
+.collage-viewer { position: fixed; z-index: 230; inset: 0; display: grid; place-items: center; overflow: auto; padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom)); background: rgb(0 0 0 / 88%); backdrop-filter: blur(12px); }
+.collage-viewer__panel { display: grid; width: min(100%, 920px); max-height: 100%; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; border: 1px solid var(--border-subtle); border-radius: 20px; background: var(--bg-elevated); box-shadow: var(--shadow-float); }
+.collage-viewer__top, .collage-viewer__bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; }
+.collage-viewer__top { border-bottom: 1px solid var(--border-subtle); }
+.collage-viewer__top strong { font-size: 14px; }
+.collage-viewer__top button { display: grid; width: 36px; height: 36px; place-items: center; border: 0; border-radius: 50%; background: var(--bg-soft); color: var(--text-primary); cursor: pointer; }
+.collage-viewer__image { display: grid; min-height: 0; place-items: center; overflow: auto; padding: 12px; }
+.collage-viewer__image img { display: block; width: auto; max-width: 100%; max-height: 72dvh; object-fit: contain; border-radius: 8px; }
+.collage-viewer__bottom { justify-content: center; border-top: 1px solid var(--border-subtle); }
+.collage-viewer__bottom a { color: var(--accent); font-size: 13px; font-weight: 650; text-decoration: none; }
+
+
+/* Admin-only collage preview before the public Dec 31 release. */
+.collage-preview-dialog { width: min(94vw, 1040px); max-width: 1040px; }
+.collage-admin-preview { display: grid; gap: 14px; justify-items: center; min-width: 0; }
+.collage-admin-preview img { display: block; max-width: 100%; max-height: min(72dvh, 900px); object-fit: contain; border-radius: 10px; }
+.collage-admin-preview a { color: var(--accent); font-size: 14px; font-weight: 650; text-decoration: none; }
+.staff-row-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+@media (max-width: 520px) { .staff-row-actions { width: 100%; } .staff-row-actions .ui-button { flex: 1 1 auto; } .collage-preview-dialog { width: calc(100vw - 24px); max-height: 90dvh; overflow-y: auto; } }

@@ -1,4 +1,4 @@
-export const BOX_TYPES = ['classic', 'red', 'green', 'gold', 'cardboard'] as const;
+export const BOX_TYPES = ['classic', 'red', 'green', 'gold', 'cardboard', 'contrast'] as const;
 export const ANIMATION_TYPES = ['gift_lid', 'cardboard_fold', 'lid_lift', 'festive_glow'] as const;
 export type BoxType = typeof BOX_TYPES[number];
 export type OpeningAnimation = typeof ANIMATION_TYPES[number];

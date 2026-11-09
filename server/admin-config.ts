@@ -1,6 +1,6 @@
 export type AdminIdParseResult = { ids: Set<string>; invalidCount: number; duplicateCount: number; excessCount: number };
 
-/** Accept the documented CSV format plus whitespace/semicolon separated legacy values. */
+/** Parse up to four unique numeric Telegram IDs from a comma/space/semicolon separated value. */
 export function parseSuperAdminTelegramIds(raw: string | undefined): AdminIdParseResult {
   if (!raw?.trim()) return { ids: new Set(), invalidCount: 0, duplicateCount: 0, excessCount: 0 };
   let source = raw.trim();

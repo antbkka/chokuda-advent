@@ -22,8 +22,11 @@ export function Chip({ children, tone = 'neutral', className = '' }: { children:
 }
 
 export function Avatar({ name, image, size = 'md', className = '' }: { name: string; image?: string | null; size?: 'sm' | 'md' | 'lg'; className?: string }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toLocaleUpperCase()).join('') || '?';
+  const showImage = Boolean(image) && !imageFailed;
   return <span className={`ui-avatar ui-avatar--${size} ${className}`} aria-label={name}>
-    {image ? <img src={image} alt="" /> : name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toLocaleUpperCase()).join('')}
+    {showImage ? <img src={image ?? undefined} alt="" loading="lazy" decoding="async" onError={() => setImageFailed(true)} /> : initials}
   </span>;
 }
 
