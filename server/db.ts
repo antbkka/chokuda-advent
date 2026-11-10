@@ -163,6 +163,7 @@ db.exec(`
     status TEXT NOT NULL DEFAULT 'ready' CHECK(status IN ('pending','ready','failed')),
     error TEXT,
     sent_at TEXT,
+    is_preview INTEGER NOT NULL DEFAULT 0 CHECK(is_preview IN (0,1)),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(city_id, user_id, source_hash)
   );
@@ -293,6 +294,7 @@ const collageColumns = db.prepare('PRAGMA table_info(collages)').all() as { name
 if (!collageColumns.some((column) => column.name === 'status')) db.exec("ALTER TABLE collages ADD COLUMN status TEXT NOT NULL DEFAULT 'ready'");
 if (!collageColumns.some((column) => column.name === 'error')) db.exec('ALTER TABLE collages ADD COLUMN error TEXT');
 if (!collageColumns.some((column) => column.name === 'sent_at')) db.exec('ALTER TABLE collages ADD COLUMN sent_at TEXT');
+if (!collageColumns.some((column) => column.name === 'is_preview')) db.exec('ALTER TABLE collages ADD COLUMN is_preview INTEGER NOT NULL DEFAULT 0 CHECK(is_preview IN (0,1))');
 
 db.exec(`CREATE TABLE IF NOT EXISTS collage_delivery_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT, collage_id INTEGER NOT NULL REFERENCES collages(id) ON DELETE CASCADE,
