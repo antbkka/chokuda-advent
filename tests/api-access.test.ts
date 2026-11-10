@@ -391,9 +391,10 @@ async function crossCityIsolationScenario() {
   database.prepare("INSERT INTO partners(city_id, name, username, password_hash, telegram_id, role) VALUES ('krasnodar', ?, ?, 'telegram-only', ?, 'partner')").run('Krasnodar partner', 'kras-partner', String(krasPartnerId));
   const rostovStaffResponse = await cityRequest('rostov', '/api/partner/staff', rostovOrganizerId);
   assert.equal(rostovStaffResponse.status, 200);
-  const rostovVisibleStaff = await rostovStaffResponse.json() as { role: string; isSuperadmin: boolean }[];
-  assert.deepEqual(new Set(rostovVisibleStaff.map((member) => member.telegram_id)), new Set([String(adminId), String(rostovOrganizerId)]), 'Rostov administrator sees only Rostov staff, never Krasnodar staff');
-  assert.ok(rostovVisibleStaff.every((member) => member.role === 'organizer' && member.isSuperadmin), 'Rostov superadmins retain organizer access');
+  const rostovVisibleStaff = await rostovStaffResponse.json() as { telegram_id: string; role: string; isSuperadmin: boolean }[];
+  assert.deepEqual(new Set(rostovVisibleStaff.map((member) => member.telegram_id)), new Set([String(adminId), String(partnerId), String(rostovOrganizerId)]), 'Rostov administrator sees all Rostov staff and never Krasnodar staff');
+  assert.ok(rostovVisibleStaff.some((member) => member.telegram_id === String(partnerId) && member.role === 'partner' && !member.isSuperadmin), 'Rostov partner remains visible as regular staff');
+  assert.ok(rostovVisibleStaff.filter((member) => [String(adminId), String(rostovOrganizerId)].includes(member.telegram_id)).every((member) => member.role === 'organizer' && member.isSuperadmin), 'Rostov superadmins retain organizer access');
   const attemptAdminInvite = await cityRequest('rostov', '/api/partner/invitations', rostovOrganizerId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Forbidden admin invite', role: 'organizer' }) });
   assert.equal(attemptAdminInvite.status, 400, 'administrator invitations are disabled');
   const krasPartner = database.prepare('SELECT id FROM partners WHERE telegram_id = ? AND city_id = ?').get(String(krasPartnerId), 'krasnodar') as { id: number };
