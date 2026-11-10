@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import test from 'node:test';
@@ -13,7 +13,7 @@ process.env.PUBLIC_APP_URL = 'https://test.example/app';
 process.env.DISABLE_COLLAGE_SCHEDULER = '1';
 
 const { db, ensureUser } = await import('../server/db.js');
-const { generateAndDeliverCollages, generateCollagesForCity, isCollageOpen, registerDeliveryBot, sendCollage } = await import('../server/bots.js');
+const { generateAndDeliverCollages, generateCollagePreviewForUser, generateCollagesForCity, isCollageOpen, registerDeliveryBot } = await import('../server/bots.js');
 
 function task(cityId: string, door: number) {
   return db.prepare("INSERT INTO advent_tasks(city_id, door, type, title, description, opens_at, max_photos) VALUES (?, ?, 'photo', ?, '', '2025-12-01T00:00:00Z', 3)").run(cityId, door, `Фото ${door}`).lastInsertRowid as number;
@@ -51,45 +51,62 @@ test('collage generation is city/user scoped, idempotent and routes to the match
   assert.equal(result.generated, 2);
   assert.equal(result.sent, 2);
   assert.equal(count('SELECT COUNT(*) AS count FROM collages'), 2);
-  const svgCollage = db.prepare('SELECT storage_path FROM collages ORDER BY id LIMIT 1').get() as { storage_path: string };
-  assert.ok(svgCollage.storage_path.endsWith('.svg'));
-  assert.match(readFileSync(resolve(photoRoot, svgCollage.storage_path), 'utf8'), /^<svg /);
+  const pdfCollage = db.prepare('SELECT storage_path FROM collages ORDER BY id LIMIT 1').get() as { storage_path: string };
+  assert.ok(pdfCollage.storage_path.endsWith('.pdf'));
+  assert.equal(readFileSync(resolve(photoRoot, pdfCollage.storage_path)).subarray(0, 5).toString(), '%PDF-');
   assert.deepEqual(sent.map((item) => item.city).sort(), ['krasnodar', 'rostov']);
   assert.match(JSON.stringify(sent[0].extra), /Посмотреть свой декабрь/);
   const again = await generateAndDeliverCollages(new Date('2025-12-31T12:00:00Z'));
   assert.equal(again.generated, 0);
   assert.equal(again.sent, 0);
   assert.equal(count("SELECT COUNT(*) AS count FROM collage_delivery_log WHERE status = 'sent'"), 2);
+  assert.equal(count("SELECT COUNT(*) AS count FROM photo_submissions WHERE status = 'accepted' AND storage_path IS NULL"), 2, 'original uploads are detached after successful PDF generation');
 });
 
-test('manual city generation prepares collages before launch without exposing or sending them', async () => {
+test('manual city generation defers rendering until the scheduled release', async () => {
   const user = ensureUser('rostov:1003', 'Manual generation');
   const photoTask = task('rostov', 32);
   photo('rostov', user.id, photoTask, 'manual');
 
   const prepared = await generateCollagesForCity('rostov', new Date('2025-12-30T12:00:00Z'));
-  assert.equal(prepared.generated, 1);
-  assert.equal(prepared.total, 2); // Includes the previously prepared participant collage in this city.
+  assert.equal(prepared.generated, 0);
+  assert.equal(prepared.total, 1);
   assert.equal(prepared.sent, 0);
   assert.equal(prepared.deliveryDeferred, true);
-  assert.equal(count('SELECT COUNT(*) AS count FROM collages WHERE city_id = \'rostov\' AND user_id = ?', user.id), 1);
+  assert.equal(count('SELECT COUNT(*) AS count FROM collages WHERE city_id = \'rostov\' AND user_id = ?', user.id), 0);
   assert.equal(count("SELECT COUNT(*) AS count FROM collage_delivery_log WHERE user_id = ? AND status = 'sent'", user.id), 0);
 
   const released = await generateCollagesForCity('rostov', new Date('2025-12-31T12:00:00Z'));
-  assert.equal(released.generated, 0);
+  assert.equal(released.generated, 1);
   assert.equal(released.sent, 1);
   assert.equal(released.deliveryDeferred, false);
   assert.equal(count("SELECT COUNT(*) AS count FROM collage_delivery_log WHERE user_id = ? AND status = 'sent'", user.id), 1);
 });
 
+
+test('isolated preview generates a PDF without sending or deleting source photos', () => {
+  const user = ensureUser('rostov:1004', 'Preview only');
+  const photoTask = task('rostov', 33);
+  const submissionId = photo('rostov', user.id, photoTask, 'preview-only');
+  const sentBefore = sent.length;
+  const source = db.prepare('SELECT storage_path FROM photo_submissions WHERE id = ?').get(submissionId) as { storage_path: string };
+  const result = generateCollagePreviewForUser('rostov', user.id);
+  const collage = db.prepare('SELECT storage_path, status FROM collages WHERE id = ?').get(result.collageId) as { storage_path: string; status: string };
+  assert.equal(collage.status, 'ready');
+  assert.equal(readFileSync(resolve(photoRoot, collage.storage_path)).subarray(0, 5).toString(), '%PDF-');
+  assert.ok(existsSync(resolve(photoRoot, source.storage_path)), 'original photo remains on disk');
+  assert.equal((db.prepare('SELECT storage_path FROM photo_submissions WHERE id = ?').get(submissionId) as { storage_path: string }).storage_path, source.storage_path);
+  assert.equal(sent.length, sentBefore, 'preview generation never sends Telegram messages');
+});
+
 test('date gate blocks before launch and opens after launch', () => {
   assert.equal(isCollageOpen('rostov', new Date('2025-12-30T20:59:00Z')), false);
-  assert.equal(isCollageOpen('rostov', new Date('2025-12-31T00:00:00Z')), true);
+  assert.equal(isCollageOpen('rostov', new Date('2025-12-31T09:00:00Z')), true);
 });
 
 test('telegram failure preserves collage and retry limit prevents endless delivery', async () => {
   const user = ensureUser('rostov:1002', 'Retry');
-  const id = photo('rostov', user.id, rostovTask, 'retry');
+  photo('rostov', user.id, rostovTask, 'retry');
   registerDeliveryBot('rostov', bot('rostov', true));
   const result = await generateAndDeliverCollages(new Date('2025-12-31T12:00:00Z'));
   assert.equal(result.failed, 1);
@@ -97,7 +114,8 @@ test('telegram failure preserves collage and retry limit prevents endless delive
   assert.ok(collage);
   assert.equal((db.prepare('SELECT status FROM collages WHERE id = ?').get(collage.id) as { status: string }).status, 'ready');
   registerDeliveryBot('rostov', bot('rostov'));
-  await sendCollage('rostov', user.id, collage.id);
+  const retried = await generateAndDeliverCollages(new Date('2025-12-31T12:00:00Z'));
+  assert.equal(retried.sent, 1, 'scheduler retries a saved PDF even after original photos have been deleted');
 });
 
 test('empty accepted album does not create a collage', async () => {

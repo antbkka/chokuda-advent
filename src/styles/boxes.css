@@ -74,8 +74,9 @@
 @keyframes box-present { 0% { opacity: 0; transform: translateY(8px) scale(.7); } 65% { opacity: 1; transform: translateY(-4px) scale(1.08); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes box-glow { 30% { opacity: .88; transform: scale(1); } 100% { opacity: .5; transform: scale(1.25); } }
 @keyframes box-spark { 0% { opacity: 0; transform: scale(.3); } 35% { opacity: 1; transform: scale(1.5); } 100% { opacity: 0; transform: translateY(-10px) scale(.5); } }
-.day-tile__box { position: absolute; right: 12px; bottom: 9px; width: 44px; height: 36px; transform: scale(.82); transform-origin: right bottom; }
-.day-tile--locked .day-tile__box { filter: saturate(.58); }
+.day-tile__box { grid-column: 2; grid-row: 1 / 3; width: 44px; height: 36px; transform: scale(.82); transform-origin: right top; align-self: start; justify-self: end; padding-left: 6px; }
+.day-tile--locked .day-tile__box { filter: saturate(.58); opacity: .65; }
+.day-tile--open .day-tile__box { filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .15)); }
 .offer-admin-card__box { position: absolute; top: 36px; right: 10px; width: 49px; height: 40px; transform: scale(.86); transform-origin: right top; }
 .box-style-editor { display: grid; gap: 12px; border: 1px solid var(--border-subtle); border-radius: 16px; background: var(--bg-soft); padding: 14px; }
 .box-style-editor__preview { display: flex; min-height: 126px; align-items: center; justify-content: space-around; border-radius: 12px; background: radial-gradient(ellipse at center, var(--bg-elevated), transparent 82%); }

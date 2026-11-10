@@ -83,10 +83,10 @@
 .ui-sidebar-item svg { width: 18px; height: 18px; stroke-width: 1.7; }
 .ui-sidebar-item:hover { background: var(--bg-soft); color: var(--text-primary); }
 .ui-sidebar-item.is-active { background: var(--accent-soft); color: var(--text-primary); }
-.metric-card { display: grid; min-height: 124px; align-content: space-between; padding: 17px; }
-.metric-card__top, .metric-card__bottom { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
-.metric-card__top { color: var(--text-secondary); font-size: 12px; }
-.metric-card__icon { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 10px; background: var(--accent-soft); color: var(--accent); }
+.metric-card { display: grid; min-height: 124px; align-content: space-between; padding: 17px; gap: 8px; }
+.metric-card__top, .metric-card__bottom { display: flex; align-items: center; justify-content: space-between; gap: 9px; min-width: 0; }
+.metric-card__top { color: var(--text-secondary); font-size: 12px; overflow-wrap: break-word; word-break: break-word; min-width: 0; }
+.metric-card__icon { display: grid; width: 30px; height: 30px; flex-shrink: 0; place-items: center; border-radius: 10px; background: var(--accent-soft); color: var(--accent); }
 .metric-card__icon svg { width: 16px; height: 16px; }
 .metric-card__bottom strong { font-size: 31px; font-weight: 650; letter-spacing: -.04em; line-height: 1; }
 .metric-card__bottom small { color: var(--success); font-size: 10px; font-weight: 600; }

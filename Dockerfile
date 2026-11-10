@@ -15,14 +15,17 @@ ENV NODE_ENV=production \
     UPLOADS_PATH=/app/data/uploads \
     WEB_DIST_PATH=/app/dist
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates imagemagick librsvg2-bin fontconfig fonts-liberation fonts-noto-core && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund \
-    && npm cache clean --force \
-    && mkdir -p /app/data/photos /app/data/uploads \
-    && chown -R node:node /app
+    && npm cache clean --force
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/dist-server ./dist-server
+COPY --from=build --chown=node:node /app/server/templates/collage ./server/templates/collage
+COPY --from=build --chown=node:node /app/public/fonts ./public/fonts
+COPY --from=build /app/public/fonts/unbounded-cyrillic.ttf /usr/local/share/fonts/chokuda/
+COPY --from=build /app/public/fonts/manrope-cyrillic.ttf /usr/local/share/fonts/chokuda/
+RUN fc-cache -f /usr/local/share/fonts/chokuda && mkdir -p /app/data/photos /app/data/uploads && chown -R node:node /app
 USER node
 EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

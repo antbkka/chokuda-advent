@@ -1,0 +1,135 @@
+@font-face {
+  font-family: Manrope;
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('/fonts/manrope-cyrillic.woff2') format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: Manrope;
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('/fonts/manrope-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: Unbounded;
+  font-style: normal;
+  font-weight: 600 900;
+  font-display: swap;
+  src: url('/fonts/unbounded-cyrillic.woff2') format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: Unbounded;
+  font-style: normal;
+  font-weight: 600 900;
+  font-display: swap;
+  src: url('/fonts/unbounded-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  color-scheme: light;
+  --bg-primary: #FFF8EE;
+  --bg-secondary: #FFFFFF;
+  --bg-elevated: #FFFFFF;
+  --bg-soft: #F7EFE4;
+  --text-primary: #111111;
+  --text-on-accent: #171717;
+  --text-secondary: #655E57;
+  --text-tertiary: #82776D;
+  --accent: #D6F34A;
+  --accent-contrast: #171717;
+  --accent-strong: #C4E332;
+  --accent-soft: #EEF7C6;
+  --accent-pink: #F2A0E5;
+  --accent-pink-soft: #FBE4F7;
+  --accent-warm: #EADCCB;
+  --accent-mint: #B7D786;
+  --box-classic: #D67BC6;
+  --box-red: #C7554B;
+  --box-green: #719B51;
+  --box-gold: #C29B42;
+  --box-cardboard: #B58A5B;
+  --box-contrast: #292421;
+  --box-ribbon: #FFF8EE;
+  --box-gold-ribbon: #FFF0B5;
+  --border-subtle: #EADCCB;
+  --border-strong: #D6C5B1;
+  --shadow-soft: 0 8px 24px rgba(75, 49, 25, .055), 0 1px 3px rgba(75, 49, 25, .04);
+  --shadow-float: 0 24px 64px rgba(50, 34, 19, .18), 0 5px 16px rgba(50, 34, 19, .08);
+  --success: #346A37;
+  --success-soft: #E7F0D9;
+  --danger: #A33E38;
+  --danger-soft: #F8E8E4;
+  --warning: #815521;
+  --warning-soft: #F5EBD8;
+  --overlay: rgba(25, 19, 14, .46);
+  --glass: rgba(255, 248, 238, .88);
+  --snow: rgba(48, 48, 48, .62);
+  --focus: #4C5D0A;
+  --radius-card: 22px;
+  --radius-control: 15px;
+  --radius-modal: 26px;
+  --radius-pill: 999px;
+  /* Shared rhythm keeps compact visuals spacious without shrinking touch targets. */
+  --page-gutter: clamp(18px, 4vw, 48px);
+  --content-gutter: clamp(18px, 3vw, 32px);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --icon-xs: 14px;
+  --icon-sm: 16px;
+  --icon-md: 18px;
+  --font-heading: Unbounded, 'Arial Rounded MT Bold', sans-serif;
+  --font-sans: Manrope, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-primary: #171717;
+  --bg-secondary: #242424;
+  --bg-elevated: #303030;
+  --bg-soft: #303030;
+  --text-primary: #FFF8EE;
+  --text-on-accent: #171717;
+  --text-secondary: #C4BDB4;
+  --text-tertiary: #A99F95;
+  --accent: #D6F34A;
+  --accent-contrast: #171717;
+  --accent-strong: #E0F86D;
+  --accent-soft: #39421D;
+  --accent-pink: #F2A0E5;
+  --accent-pink-soft: #482F45;
+  --accent-warm: #594D40;
+  --accent-mint: #AFCB78;
+  --box-classic: #D67BC6;
+  --box-red: #D66E63;
+  --box-green: #91B56A;
+  --box-gold: #D2AF5E;
+  --box-cardboard: #C49C70;
+  --box-contrast: #47413B;
+  --box-ribbon: #FFF8EE;
+  --box-gold-ribbon: #FFF0B5;
+  --border-subtle: #3B3835;
+  --border-strong: #514B45;
+  --shadow-soft: 0 9px 26px rgba(0, 0, 0, .17), 0 1px 3px rgba(0, 0, 0, .12);
+  --shadow-float: 0 24px 64px rgba(0, 0, 0, .48), 0 5px 16px rgba(0, 0, 0, .24);
+  --success: #A8D58D;
+  --success-soft: #293626;
+  --danger: #F0A29A;
+  --danger-soft: #3B2725;
+  --warning: #E5C388;
+  --warning-soft: #3A3325;
+  --overlay: rgba(0, 0, 0, .68);
+  --glass: rgba(30, 29, 27, .9);
+  --snow: rgba(255, 248, 238, .48);
+  --focus: #D6F34A;
+}

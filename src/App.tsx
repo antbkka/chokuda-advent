@@ -29,8 +29,12 @@ export default function App() {
 
 function AnimatedRoutes() {
   const location = useLocation();
+  const setCurrentCity = useUiStore((state) => state.setCurrentCity);
   const cityMatch = location.pathname.match(/^\/(rostov|krasnodar)(?:\/|$)/);
   const cityId = cityMatch?.[1] as CityId | undefined;
+  useEffect(() => {
+    if (cityId) setCurrentCity(cityId);
+  }, [cityId, setCurrentCity]);
   return <>{cityId && <NotificationCenter cityId={cityId} />}<div className="route-transition" key={location.pathname}><Suspense fallback={<LoadingPage />}><Routes location={location}>
     <Route path="/" element={<Navigate to="/rostov" replace />} />
     <Route path="/:city" element={<CityCalendar />} />

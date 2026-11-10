@@ -3,8 +3,9 @@ import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import { Camera, Image as ImageIcon, Mail, RefreshCw, X, Sparkles, Send, Clock3 } from 'lucide-react';
 import { AppHeader, MobileNav } from '../components/AppShell';
-import { api, apiBlob, type CityId } from '../lib/api';
-import { downloadBlobFromMiniApp, isTelegramWebApp } from '../lib/telegram';
+import { api, type CityId } from '../lib/api';
+import { downloadFileFromMiniApp, isTelegramWebApp } from '../lib/telegram';
+import { selectPrimaryRearCamera } from '../lib/camera';
 import { useUiStore } from '../lib/store';
 import { Button, Card, Chip, EmptyState, Switch, Textarea, useToast } from '../components/ui';
 
@@ -34,7 +35,7 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
   const [cameraError, setCameraError] = useState('');
   const [cameraReady, setCameraReady] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [collagePreview, setCollagePreview] = useState<{ previewUrl: string; file: Blob } | null>(null);
+  const [collagePreview, setCollagePreview] = useState<{ previewUrl: string } | null>(null);
   const [collageBusy, setCollageBusy] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -74,18 +75,40 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
       setCameraError('Этот браузер не поддерживает доступ к камере. Откройте Mini App через Telegram.');
       return;
     }
-    const videoConstraints: MediaTrackConstraints = { facingMode: { ideal: facing } };
-    navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false }).then(async (stream) => {
-      if (!active) { stream.getTracks().forEach((track) => track.stop()); return; }
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        try { await videoRef.current.play(); }
-        catch { if (active) setCameraError('Не удалось запустить видеопоток. Попробуйте закрыть и снова открыть камеру.'); }
+    void (async () => {
+      try {
+        // facingMode=environment selects any rear lens. On multi-camera phones
+        // (including Galaxy S20 FE) explicitly select the primary 1x device.
+        const deviceId = facing === 'environment' ? await selectPrimaryRearCamera() : undefined;
+        if (!active) return;
+        // Ask Android/Telegram WebView for a high-resolution stream. Without
+        // explicit ideals some devices negotiate a low 480×640 preview stream.
+        const highResolution = { width: { ideal: 2560 }, height: { ideal: 1920 } };
+        const videoConstraints: MediaTrackConstraints = facing === 'user'
+          ? { facingMode: { exact: 'user' }, ...highResolution }
+          : deviceId
+            ? { deviceId: { exact: deviceId }, ...highResolution }
+            : { facingMode: { exact: 'environment' }, ...highResolution };
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
+        } catch (error) {
+          // Some Android builds expose a deviceId that cannot be reopened after
+          // the temporary permission stream closes. Fall back to rear camera.
+          if (facing !== 'environment' || !deviceId) throw error;
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: 'environment' }, ...highResolution }, audio: false });
+        }
+        if (!active) { stream.getTracks().forEach((track) => track.stop()); return; }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          try { await videoRef.current.play(); }
+          catch { if (active) setCameraError('Не удалось запустить видеопоток. Попробуйте закрыть и снова открыть камеру.'); }
+        }
+      } catch {
+        if (active) { setCameraReady(false); setCameraError('Не удалось открыть камеру. Проверьте разрешение камеры для Telegram.'); }
       }
-    }).catch(() => {
-      if (active) { setCameraReady(false); setCameraError('Не удалось открыть камеру. Проверьте разрешение камеры для Telegram.'); }
-    });
+    })();
     return () => { active = false; stopCamera(); };
   }, [cameraOpen, facing, preview, stopCamera]);
 
@@ -111,10 +134,7 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
       if (event.key === 'Escape') setCollagePreview(null);
     };
     document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      URL.revokeObjectURL(collagePreview.previewUrl);
-    };
+    return () => document.removeEventListener('keydown', onKeyDown);
   }, [collagePreview?.previewUrl]);
 
   const photoTaskSubmissions = useMemo(() => new Map((data?.photoTaskSubmissions ?? []).map((item) => [item.task_id, item])), [data?.photoTaskSubmissions]);
@@ -141,7 +161,8 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
     const video = videoRef.current;
     if (!video || video.videoWidth === 0 || video.videoHeight === 0) return;
     const canvas = document.createElement('canvas');
-    const scale = Math.min(1, 1920 / Math.max(video.videoWidth, video.videoHeight));
+    // Keep up to 2560 px on the long edge; do not upscale a low-res stream.
+    const scale = Math.min(1, 2560 / Math.max(video.videoWidth, video.videoHeight));
     canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
     canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
     const context = canvas.getContext('2d');
@@ -176,10 +197,9 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
     if (!data?.collage || collageBusy) return;
     setCollageBusy(true);
     try {
-      const file = await apiBlob(data.collage.url, cityId);
-      if (!file.type.startsWith('image/')) throw new Error('Сервер вернул файл неизвестного формата.');
-      const objectUrl = URL.createObjectURL(file);
-      setCollagePreview({ previewUrl: objectUrl, file });
+      const link = await api<{ url: string }>(`/api/holiday/collages/${data.collage.id}/download-link`, cityId);
+      if (!/^https:\/\//i.test(link.url)) throw new Error('Сервер не выдал безопасную HTTPS-ссылку на PDF.');
+      setCollagePreview({ previewUrl: `${link.url}?view=1` });
     } catch (error) {
       toast((error as Error).message || 'Не удалось открыть коллаж.', 'error');
     } finally {
@@ -279,8 +299,8 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
     {collagePreview && createPortal(<div className="collage-viewer" role="dialog" aria-modal="true" aria-label="Твой декабрь в кадре" onClick={() => setCollagePreview(null)}>
       <div className="collage-viewer__panel" onClick={(event) => event.stopPropagation()}>
         <div className="collage-viewer__top"><strong>Твой декабрь в кадре</strong><button type="button" onClick={() => setCollagePreview(null)} aria-label="Закрыть коллаж"><X size={20} /></button></div>
-        <div className="collage-viewer__image"><img src={collagePreview.previewUrl} alt="Итоговый коллаж с фотографиями декабря" /></div>
-        <div className="collage-viewer__bottom"><Button onClick={async () => { try { downloadBlobFromMiniApp(collagePreview.file, 'chokuda-december-collage.svg'); toast('Загрузка коллажа началась.', 'success'); } catch (error) { toast((error as Error).message || 'Не удалось скачать коллаж.', 'error'); } }}>Сохранить коллаж</Button></div>
+        <div className="collage-viewer__image"><iframe src={collagePreview.previewUrl} title="PDF с открытками CHOKUDA" /></div>
+        <div className="collage-viewer__bottom"><Button onClick={async () => { try { const link = await api<{ url: string }>(`/api/holiday/collages/${data?.collage?.id}/download-link`, cityId); await downloadFileFromMiniApp(link.url, 'CHOKUDA-december-collage.pdf'); toast('Загрузка PDF началась.', 'success'); } catch (error) { toast((error as Error).message || 'Не удалось скачать PDF.', 'error'); } }}>Скачать PDF</Button></div>
       </div>
     </div>, document.body)}
     {cameraOpen && createPortal(<div className={`camera-overlay ${openPreview ? 'camera-overlay--preview' : ''}`} role="dialog" aria-modal="true" aria-label="Камера CHOKUDA">

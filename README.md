@@ -105,15 +105,17 @@ The admin workspace separates partners from administrators. Only the four Telegr
 
 ### Коллажи: скачивание из Telegram Mini App
 
+Итоговый фотоколлаж формируется 31 декабря в 12:00 по московскому времени как один PDF на участника; каждая принятая фотография становится отдельной страницей 100×150 мм (300 dpi). Исходные фотографии удаляются только после успешного сохранения PDF, а PDF автоматически удаляется через 30 дней. Для рендера в Docker используются ImageMagick + librsvg и встроенные шрифты CHOKUDA.
+
 Для штатного скачивания используется `Telegram.WebApp.downloadFile` (Bot API 8.0+). Сервер отдаёт временную подписанную HTTPS-ссылку со сроком действия 5 минут и заголовками `Content-Disposition` и `Access-Control-Allow-Origin`. Для подписи можно задать отдельный `COLLAGE_DOWNLOAD_SECRET`; если он не задан, используется токен соответствующего городского бота. В production обязательно задайте `PUBLIC_APP_URL` с HTTPS.
 
-## Collage image export
+## Collage PDF export
 
-Final collages are generated as SVG files with the original approved photos embedded. This preserves the uploaded image quality and avoids a system-level ImageMagick dependency. Telegram receives SVG collages as documents; browsers render them directly in the preview.
+The final artifact is one multi-page PDF per participant. Every accepted photo becomes a separate 100×150 mm page rendered at 300 dpi from the city-specific SVG template. ImageMagick + librsvg rasterize the SVG pages, and the server assembles the JPEG pages into a print-sized PDF.
 
-- Docker runtime installs ImageMagick automatically.
-- Collage generation embeds approved source images in SVG and does not require ImageMagick or other system image converters.
-- Linux local runs use `convert` by default.
-
-The stored and delivered collage is `.svg`.
+- Delivery is scheduled for December 31 at 12:00 in each city's configured timezone.
+- Original uploads are deleted only after the PDF is rendered and its database record is saved.
+- Failed Telegram deliveries are retried from the saved PDF; source photos are not needed for retries.
+- PDFs are retained for 30 days and then automatically removed.
+- The participant and organizer Mini App views preview and download the PDF through short-lived signed URLs.
 

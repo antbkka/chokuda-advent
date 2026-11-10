@@ -8,12 +8,14 @@ import { Avatar, Chip } from './ui';
 
 export function ThemeRuntime() {
   const season = useUiStore((state) => state.season);
+  const currentCity = useUiStore((state) => state.currentCity);
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const update = () => {
       const telegramScheme = window.Telegram?.WebApp?.colorScheme;
       const next = telegramScheme ?? (media.matches ? 'dark' : 'light');
       document.documentElement.dataset.theme = next;
+      if (currentCity) document.documentElement.dataset.city = currentCity;
       document.documentElement.classList.toggle('season-neutral', season === 'neutral');
       const styles = getComputedStyle(document.documentElement);
       const primary = styles.getPropertyValue('--bg-primary').trim();
@@ -27,7 +29,7 @@ export function ThemeRuntime() {
     media.addEventListener('change', update);
     window.Telegram?.WebApp?.onEvent?.('themeChanged', update);
     return () => { media.removeEventListener('change', update); window.Telegram?.WebApp?.offEvent?.('themeChanged', update); };
-  }, [season]);
+  }, [season, currentCity]);
   return null;
 }
 

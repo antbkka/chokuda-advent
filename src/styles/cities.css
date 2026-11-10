@@ -1,0 +1,336 @@
+/* City-specific design system themes */
+
+/* DEFAULT (ROSTOV) THEME - Original warm tones with orange accent */
+:root {
+  --bg-primary: #FFF8EE;
+  --bg-secondary: #FFFFFF;
+  --bg-elevated: #FFFFFF;
+  --bg-soft: #F7EFE4;
+  --text-primary: #111111;
+  --text-on-accent: #171717;
+  --text-secondary: #655E57;
+  --text-tertiary: #82776D;
+  --accent: #D6F34A;
+  --accent-contrast: #171717;
+  --accent-strong: #C4E332;
+  --accent-soft: #EEF7C6;
+  --accent-pink: #F2A0E5;
+  --accent-pink-soft: #FBE4F7;
+  --accent-warm: #EADCCB;
+  --accent-mint: #B7D786;
+  --box-classic: #D67BC6;
+  --box-red: #C7554B;
+  --box-green: #719B51;
+  --box-gold: #C29B42;
+  --box-cardboard: #B58A5B;
+  --box-contrast: #292421;
+  --box-ribbon: #FFF8EE;
+  --box-gold-ribbon: #FFF0B5;
+  --border-subtle: #EADCCB;
+  --border-strong: #D6C5B1;
+  --shadow-soft: 0 8px 24px rgba(75, 49, 25, .055), 0 1px 3px rgba(75, 49, 25, .04);
+  --shadow-float: 0 24px 64px rgba(50, 34, 19, .18), 0 5px 16px rgba(50, 34, 19, .08);
+  --success: #346A37;
+  --success-soft: #E7F0D9;
+  --danger: #A33E38;
+  --danger-soft: #F8E8E4;
+  --warning: #815521;
+  --warning-soft: #F5EBD8;
+  --overlay: rgba(25, 19, 14, .46);
+  --glass: rgba(255, 248, 238, .88);
+  --snow: rgba(48, 48, 48, .62);
+  --focus: #4C5D0A;
+  --radius-card: 22px;
+  --radius-control: 15px;
+  --radius-modal: 26px;
+  --radius-pill: 999px;
+  --page-gutter: clamp(18px, 4vw, 48px);
+  --content-gutter: clamp(18px, 3vw, 32px);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --icon-xs: 14px;
+  --icon-sm: 16px;
+  --icon-md: 18px;
+  --font-heading: Unbounded, 'Arial Rounded MT Bold', sans-serif;
+  --font-sans: Manrope, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+
+:root[data-theme="dark"] {
+  --bg-primary: #171717;
+  --bg-secondary: #242424;
+  --bg-elevated: #303030;
+  --bg-soft: #303030;
+  --text-primary: #FFF8EE;
+  --text-on-accent: #171717;
+  --text-secondary: #C4BDB4;
+  --text-tertiary: #A99F95;
+  --accent: #D6F34A;
+  --accent-contrast: #171717;
+  --accent-strong: #E0F86D;
+  --accent-soft: #39421D;
+  --accent-pink: #F2A0E5;
+  --accent-pink-soft: #482F45;
+  --accent-warm: #594D40;
+  --accent-mint: #AFCB78;
+  --box-classic: #D67BC6;
+  --box-red: #D66E63;
+  --box-green: #91B56A;
+  --box-gold: #D2AF5E;
+  --box-cardboard: #C49C70;
+  --box-contrast: #47413B;
+  --box-ribbon: #FFF8EE;
+  --box-gold-ribbon: #FFF0B5;
+  --border-subtle: #3B3835;
+  --border-strong: #514B45;
+  --shadow-soft: 0 9px 26px rgba(0, 0, 0, .17), 0 1px 3px rgba(0, 0, 0, .12);
+  --shadow-float: 0 24px 64px rgba(0, 0, 0, .48), 0 5px 16px rgba(0, 0, 0, .24);
+  --success: #A8D58D;
+  --success-soft: #293626;
+  --danger: #F0A29A;
+  --danger-soft: #3B2725;
+  --warning: #E5C388;
+  --warning-soft: #3A3325;
+  --overlay: rgba(0, 0, 0, .68);
+  --glass: rgba(30, 29, 27, .9);
+  --snow: rgba(255, 248, 238, .48);
+  --focus: #D6F34A;
+}
+
+/* KRASNODAR THEME - New yellow and pink design system */
+:root[data-city="krasnodar"] {
+  --bg-primary: #FFF8EE;
+  --bg-secondary: #FFFFFF;
+  --bg-elevated: #FFFFFF;
+  --bg-soft: #F7EFE4;
+  --text-primary: #171313;
+  --text-on-accent: #171313;
+  --text-secondary: #6B5D52;
+  --text-tertiary: #8B7B6F;
+  --accent: #FEF300;
+  --accent-contrast: #171313;
+  --accent-strong: #E8DC00;
+  --accent-soft: #FFFAE6;
+  --accent-pink: #F4A9E2;
+  --accent-pink-soft: #FDE6F9;
+  --accent-warm: #F5E8DB;
+  --accent-mint: #C5D88A;
+  --box-classic: #E894D4;
+  --box-red: #D66B5F;
+  --box-green: #7BA85D;
+  --box-gold: #D4A958;
+  --box-cardboard: #C09860;
+  --box-contrast: #3A322B;
+  --box-ribbon: #FFF8EF;
+  --box-gold-ribbon: #FFFACC;
+  --border-subtle: #F5E8DB;
+  --border-strong: #E8D7BF;
+  --shadow-soft: 0 8px 24px rgba(87, 60, 35, .06), 0 1px 3px rgba(87, 60, 35, .04);
+  --shadow-float: 0 24px 64px rgba(60, 40, 20, .12), 0 5px 16px rgba(60, 40, 20, .06);
+  --success: #4A7C3E;
+  --success-soft: #EEF3E2;
+  --danger: #B8453F;
+  --danger-soft: #FDF1ED;
+  --warning: #8D6728;
+  --warning-soft: #F9F0DC;
+  --overlay: rgba(35, 27, 18, .42);
+  --glass: rgba(255, 248, 239, .89);
+  --snow: rgba(55, 45, 35, .58);
+  --focus: #FEF300;
+  --radius-card: 22px;
+  --radius-control: 15px;
+  --radius-modal: 26px;
+  --radius-pill: 999px;
+  --page-gutter: clamp(18px, 4vw, 48px);
+  --content-gutter: clamp(18px, 3vw, 32px);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --icon-xs: 14px;
+  --icon-sm: 16px;
+  --icon-md: 18px;
+  --font-heading: Unbounded, 'Arial Rounded MT Bold', sans-serif;
+  --font-sans: Manrope, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+
+:root[data-city="krasnodar"][data-theme="dark"] {
+  /* Фоны — как у Ростова */
+  --bg-primary: #171717;
+  --bg-secondary: #242424;
+  --bg-elevated: #303030;
+  --bg-soft: #303030;
+
+  /* Текст */
+  --text-primary: #FFF8EE;
+  --text-on-accent: #171313;
+  --text-secondary: #C4BDB4;
+  --text-tertiary: #B8A892;
+
+  /* Фирменные цвета Краснодара */
+  --accent: #FEF300;
+  --accent-contrast: #171313;
+  --accent-strong: #FFFA4D;
+  --accent-soft: #39421D;
+
+  --accent-pink: #F4A9E2;
+  --accent-pink-soft: #5C3B52;
+  --accent-warm: #6B5D52;
+  --accent-mint: #D4E5A3;
+
+  /* Подарки */
+  --box-classic: #E894D4;
+  --box-red: #E68078;
+  --box-green: #95B875;
+  --box-gold: #E5BB7A;
+  --box-cardboard: #D5A878;
+  --box-contrast: #5A5147;
+  --box-ribbon: #FFF8EF;
+  --box-gold-ribbon: #FFFACC;
+
+  /* Границы и тени — как у Ростова */
+  --border-subtle: #3B3835;
+  --border-strong: #514B45;
+  --shadow-soft: 0 9px 26px rgba(0, 0, 0, .17), 0 1px 3px rgba(0, 0, 0, .12);
+  --shadow-float: 0 24px 64px rgba(0, 0, 0, .48), 0 5px 16px rgba(0, 0, 0, .24);
+
+  /* Состояния */
+  --success: #A8D58D;
+  --success-soft: #293626;
+  --danger: #F0A29A;
+  --danger-soft: #3B2725;
+  --warning: #E5C388;
+  --warning-soft: #3A3325;
+
+  /* Эффекты */
+  --overlay: rgba(0, 0, 0, .68);
+  --glass: rgba(30, 29, 27, .9);
+  --snow: rgba(255, 248, 238, .48);
+  --focus: #FEF300;
+}
+
+/* ROSTOV THEME - Original appearance preserved */
+:root[data-city="rostov"] {
+  --bg-primary: #FFF8EE;
+  --bg-secondary: #FFFFFF;
+  --bg-elevated: #FFFFFF;
+  --bg-soft: #F7EFE4;
+  --text-primary: #111111;
+  --text-on-accent: #171717;
+  --text-secondary: #655E57;
+  --text-tertiary: #82776D;
+  --accent: #D6F34A;
+  --accent-contrast: #171717;
+  --accent-strong: #C4E332;
+  --accent-soft: #EEF7C6;
+  --accent-pink: #F2A0E5;
+  --accent-pink-soft: #FBE4F7;
+  --accent-warm: #EADCCB;
+  --accent-mint: #B7D786;
+  --box-classic: #D67BC6;
+  --box-red: #C7554B;
+  --box-green: #719B51;
+  --box-gold: #C29B42;
+  --box-cardboard: #B58A5B;
+  --box-contrast: #292421;
+  --box-ribbon: #FFF8EE;
+  --box-gold-ribbon: #FFF0B5;
+  --border-subtle: #EADCCB;
+  --border-strong: #D6C5B1;
+  --shadow-soft: 0 8px 24px rgba(75, 49, 25, .055), 0 1px 3px rgba(75, 49, 25, .04);
+  --shadow-float: 0 24px 64px rgba(50, 34, 19, .18), 0 5px 16px rgba(50, 34, 19, .08);
+  --success: #346A37;
+  --success-soft: #E7F0D9;
+  --danger: #A33E38;
+  --danger-soft: #F8E8E4;
+  --warning: #815521;
+  --warning-soft: #F5EBD8;
+  --overlay: rgba(25, 19, 14, .46);
+  --glass: rgba(255, 248, 238, .88);
+  --snow: rgba(48, 48, 48, .62);
+  --focus: #4C5D0A;
+}
+
+:root[data-city="rostov"][data-theme="dark"] {
+  --bg-primary: #171717;
+  --bg-secondary: #242424;
+  --bg-elevated: #303030;
+  --bg-soft: #303030;
+  --text-primary: #FFF8EE;
+  --text-on-accent: #171717;
+  --text-secondary: #C4BDB4;
+  --text-tertiary: #A99F95;
+  --accent: #D6F34A;
+  --accent-contrast: #171717;
+  --accent-strong: #E0F86D;
+  --accent-soft: #39421D;
+  --accent-pink: #F2A0E5;
+  --accent-pink-soft: #482F45;
+  --accent-warm: #594D40;
+  --accent-mint: #AFCB78;
+  --box-classic: #D67BC6;
+  --box-red: #D66E63;
+  --box-green: #91B56A;
+  --box-gold: #D2AF5E;
+  --box-cardboard: #C49C70;
+  --box-contrast: #47413B;
+  --box-ribbon: #FFF8EE;
+  --box-gold-ribbon: #FFF0B5;
+  --border-subtle: #3B3835;
+  --border-strong: #514B45;
+  --shadow-soft: 0 9px 26px rgba(0, 0, 0, .17), 0 1px 3px rgba(0, 0, 0, .12);
+  --shadow-float: 0 24px 64px rgba(0, 0, 0, .48), 0 5px 16px rgba(0, 0, 0, .24);
+  --success: #A8D58D;
+  --success-soft: #293626;
+  --danger: #F0A29A;
+  --danger-soft: #3B2725;
+  --warning: #E5C388;
+  --warning-soft: #3A3325;
+  --overlay: rgba(0, 0, 0, .68);
+  --glass: rgba(30, 29, 27, .9);
+  --snow: rgba(255, 248, 238, .48);
+  --focus: #D6F34A;
+}
+
+/* Krasnodar offer admin cards and published status */
+:root[data-city="krasnodar"] .offer-admin-card.is-published {
+  background: #393600;
+  color: #FEF300;
+}
+
+:root[data-city="krasnodar"] .offer-admin-card.is-published .ui-chip {
+  background: #494500;
+  color: #FEF300;
+}
+
+:root[data-city="krasnodar"][data-theme="dark"] .offer-admin-card.is-published {
+  background: #393600;
+  color: #FEF300;
+}
+
+:root[data-city="krasnodar"][data-theme="dark"] .offer-admin-card.is-published .ui-chip {
+  background: #494500;
+  color: #FEF300;
+}
+
+/* Camera color overrides for Krasnodar city */
+:root[data-city="krasnodar"] .camera-topbar > div span { color: #FEF300; }
+:root[data-city="krasnodar"] .camera-viewfinder__corners i { border-color: rgba(254,243,0,.85); }
+:root[data-city="krasnodar"] .camera-shutter { border-color: rgba(254,243,0,.95); }
+:root[data-city="krasnodar"] .camera-shutter span { background: #FEF300; }
+:root[data-city="krasnodar"][data-theme="dark"] .camera-topbar > div span { color: #FEF300; }
+:root[data-city="krasnodar"][data-theme="dark"] .camera-viewfinder__corners i { border-color: rgba(254,243,0,.8); }
+:root[data-city="krasnodar"][data-theme="dark"] .camera-shutter { border-color: rgba(254,243,0,.9); }
+:root[data-city="krasnodar"][data-theme="dark"] .camera-shutter span { background: #FEF300; }
+
+/* Smooth transitions between city themes */
+:root {
+  transition: --bg-primary 300ms ease, --text-primary 300ms ease, --accent 300ms ease;
+}

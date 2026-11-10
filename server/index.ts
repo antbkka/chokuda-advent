@@ -9,7 +9,7 @@ import { createSession, db, ensureUser, hashSessionToken } from './db.js';
 import { validateTelegramInitData } from './telegram-auth.js';
 import { parseSuperAdminTelegramIds } from './admin-config.js';
 import { DEFAULT_ANIMATION, DEFAULT_BOX_TYPE, isBoxType, isOpeningAnimation } from './advent-style.js';
-import { deliverApprovedWishes, generateCollagesForCity, isCollageOpen, sendCollage, startCollageScheduler, startNotificationScheduler, startWishDeliveryScheduler, stopTelegramBots, stopWishDeliveryScheduler } from './bots.js';
+import { deliverApprovedWishes, generateCollagePreviewForUser, generateCollagesForCity, isCollageOpen, sendCollage, startCollageScheduler, startNotificationScheduler, startWishDeliveryScheduler, stopTelegramBots, stopWishDeliveryScheduler } from './bots.js';
 import { unlink } from 'node:fs/promises';
 import { createStaffModerationNotification, getUserNotifications, markUserNotificationRead } from './notifications.js';
 import { createPartnerInvitation } from './invitations.js';
@@ -560,9 +560,15 @@ function collageDownloadUrl(req: express.Request, cityId: string, collageId: num
     expiresAt: Math.floor(Date.now() / 1000) + 5 * 60,
   }, secret);
   const path = `/api/collage-download/${encodeURIComponent(cityId)}/${collageId}/${purpose}/${encodeURIComponent(token)}`;
-  const configuredOrigin = process.env.PUBLIC_APP_URL?.trim();
+  // The local Telegram launcher writes the active Cloudflare HTTPS origin here.
+  // Read it for every link: the API starts before the tunnel URL is known.
+  let tunnelOrigin = '';
+  try { tunnelOrigin = readFileSync(resolve('data/telegram-public-url.txt'), 'utf8').trim(); } catch { /* no local tunnel is active */ }
+  const configuredOrigin = process.env.PUBLIC_APP_URL?.trim() || tunnelOrigin;
   if (process.env.NODE_ENV === 'production' && !configuredOrigin) throw new Error('PUBLIC_APP_URL должен быть настроен для скачивания файлов в Telegram.');
-  const baseUrl = configuredOrigin || `${req.protocol}://${req.get('host')}`;
+  const forwardedProto = req.get('x-forwarded-proto')?.split(',')[0]?.trim();
+  const forwardedHost = req.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const baseUrl = configuredOrigin || `${forwardedProto || req.protocol}://${forwardedHost || req.get('host')}`;
   const url = new URL(path, baseUrl);
   if (process.env.NODE_ENV === 'production' && url.protocol !== 'https:') throw new Error('Скачивание коллажей в production требует HTTPS.');
   return url.toString();
@@ -574,8 +580,17 @@ function sendCollageDownload(res: express.Response, storagePath: string, collage
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Content-Type', extension === 'jpg' || extension === 'jpeg' ? 'image/jpeg' : extension === 'png' ? 'image/png' : 'image/svg+xml; charset=utf-8');
+  res.setHeader('Content-Type', extension === 'pdf' ? 'application/pdf' : extension === 'jpg' || extension === 'jpeg' ? 'image/jpeg' : extension === 'png' ? 'image/png' : 'image/svg+xml; charset=utf-8');
   res.download(safePhotoPath(storagePath), fileName, (error) => {
+    if (error && !res.headersSent) res.status(404).json({ error: 'Файл коллажа не найден.' });
+  });
+}
+
+function sendCollageInline(res: express.Response, storagePath: string) {
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.type('application/pdf');
+  res.sendFile(safePhotoPath(storagePath), (error) => {
     if (error && !res.headersSent) res.status(404).json({ error: 'Файл коллажа не найден.' });
   });
 }
@@ -640,14 +655,14 @@ app.get('/api/holiday/collage', requireUser, (req, res) => {
   const cityId = req.header('x-advent-city') as string;
   const userId = res.locals.user.id as number;
   if (!isCollageOpen(cityId)) return res.json(null);
-  const collage = db.prepare('SELECT id, storage_path, source_hash, status, created_at, sent_at, error FROM collages WHERE city_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT 1').get(cityId, userId) as { id: number; storage_path: string; source_hash: string; status: string; created_at: string; sent_at: string | null; error: string | null } | undefined;
+  const collage = db.prepare("SELECT id, storage_path, source_hash, status, created_at, sent_at, error FROM collages WHERE city_id = ? AND user_id = ? AND storage_path LIKE '%.pdf' ORDER BY created_at DESC LIMIT 1").get(cityId, userId) as { id: number; storage_path: string; source_hash: string; status: string; created_at: string; sent_at: string | null; error: string | null } | undefined;
   res.json(collage ? { ...collage, url: `/api/holiday/collages/${collage.id}/file` } : null);
 });
 
 app.get('/api/holiday/collages/:id/file', requireUser, asyncHandler(async (req, res) => {
   const cityId = req.header('x-advent-city') as string;
   if (!isCollageOpen(cityId)) return res.status(404).json({ error: 'Коллаж откроется 31 декабря.' });
-  const collage = db.prepare('SELECT storage_path, user_id FROM collages WHERE id = ? AND city_id = ? AND status = \'ready\'').get(Number(req.params.id), cityId) as { storage_path: string; user_id: number } | undefined;
+  const collage = db.prepare("SELECT storage_path, user_id FROM collages WHERE id = ? AND city_id = ? AND status = 'ready' AND storage_path LIKE '%.pdf'").get(Number(req.params.id), cityId) as { storage_path: string; user_id: number } | undefined;
   if (!collage || collage.user_id !== res.locals.user.id) return res.status(404).json({ error: 'Коллаж не найден.' });
   res.sendFile(safePhotoPath(collage.storage_path));
 }));
@@ -657,7 +672,7 @@ app.get('/api/holiday/collages/:id/download-link', requireUser, (req, res) => {
   const collageId = Number(req.params.id);
   if (!Number.isSafeInteger(collageId) || collageId < 1) return res.status(400).json({ error: 'Некорректный коллаж.' });
   if (!isCollageOpen(cityId)) return res.status(404).json({ error: 'Коллаж откроется 31 декабря.' });
-  const collage = db.prepare("SELECT id FROM collages WHERE id = ? AND city_id = ? AND user_id = ? AND status = 'ready'")
+  const collage = db.prepare("SELECT id FROM collages WHERE id = ? AND city_id = ? AND user_id = ? AND status = 'ready' AND storage_path LIKE '%.pdf'")
     .get(collageId, cityId, res.locals.user.id) as { id: number } | undefined;
   if (!collage) return res.status(404).json({ error: 'Коллаж не найден.' });
   try { res.json({ url: collageDownloadUrl(req, cityId, collageId, 'participant', res.locals.user.id as number) }); }
@@ -697,7 +712,7 @@ app.get('/api/holiday/me', requireUser, (req, res) => {
     SELECT 'editorial' AS source, n.id, n.message, n.created_at
       FROM notifications n WHERE n.user_id = ? AND n.city_id = ? AND n.type = 'editorial_wish_received'
   ) ORDER BY created_at DESC, source, id DESC LIMIT 50`).all(userId, cityId, userId, cityId);
-  const collage = db.prepare('SELECT id, status, source_hash, created_at, sent_at, error FROM collages WHERE city_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT 1').get(cityId, userId);
+  const collage = db.prepare("SELECT id, status, source_hash, created_at, sent_at, error FROM collages WHERE city_id = ? AND user_id = ? AND storage_path LIKE '%.pdf' ORDER BY created_at DESC LIMIT 1").get(cityId, userId);
   res.json({ photoTaskSubmissions, wishes, receivedWishes, wishesEnabled: preference?.enabled !== 0, collage: collage ? { ...collage, url: `/api/holiday/collages/${(collage as { id: number }).id}/file?city=${encodeURIComponent(cityId)}` } : null });
 });
 
@@ -832,6 +847,20 @@ app.patch('/api/partner/holiday/photos/:id', requirePartner, requireOrganizer, (
   res.json({ updated: true, status });
 });
 
+app.post('/api/partner/holiday/collages/test-generate', requirePartner, requireOrganizer, (req, res) => {
+  const partner = res.locals.partner as Partner;
+  const userId = Number(req.body?.userId);
+  if (!Number.isSafeInteger(userId) || userId < 1) return res.status(400).json({ error: 'Укажите корректный внутренний ID пользователя из списка фотографий.' });
+  try {
+    const collage = generateCollagePreviewForUser(partner.city_id, userId);
+    res.json({ ...collage, message: `Тестовый PDF создан для пользователя ${userId}. Исходные фото сохранены, отправка в Telegram не выполнялась.` });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'UNKNOWN_COLLAGE_ERROR';
+    console.error(`[collage:${partner.city_id}] isolated preview generation failed for user ${userId}`, error);
+    res.status(422).json({ error: `Не удалось создать тестовый PDF: ${message}` });
+  }
+});
+
 app.post('/api/partner/holiday/collages/generate', requirePartner, requireOrganizer, asyncHandler(async (_req, res) => {
   const partner = res.locals.partner as Partner;
   try {
@@ -841,7 +870,7 @@ app.post('/api/partner/holiday/collages/generate', requirePartner, requireOrgani
       ...result,
       cityId: partner.city_id,
       message: result.deliveryDeferred
-        ? `Подготовлено коллажей: ${result.total}. Участники смогут открыть их 31 декабря.`
+        ? `К генерации готово участников: ${result.total}. PDF будут сформированы и отправлены 31 декабря в 12:00.`
         : `Подготовлено коллажей: ${result.total}; отправлено: ${result.sent}; ошибок доставки: ${result.failed}.`,
     });
   } catch (error) {
@@ -855,7 +884,7 @@ app.post('/api/partner/holiday/collages/generate', requirePartner, requireOrgani
 app.get('/api/partner/holiday/collages/:id/file', requirePartner, requireOrganizer, (req, res) => {
   const cityId = (res.locals.partner as Partner).city_id;
   const collage = db.prepare("SELECT storage_path FROM collages WHERE id = ? AND city_id = ? AND status = 'ready'").get(Number(req.params.id), cityId) as { storage_path: string } | undefined;
-  if (!collage?.storage_path) return res.status(404).json({ error: 'Готовый коллаж не найден.' });
+  if (!collage?.storage_path || !collage.storage_path.toLowerCase().endsWith('.pdf')) return res.status(404).json({ error: 'Готовый PDF-коллаж не найден.' });
   res.sendFile(safePhotoPath(collage.storage_path));
 });
 
@@ -863,7 +892,7 @@ app.get('/api/partner/holiday/collages/:id/download-link', requirePartner, requi
   const partner = res.locals.partner as Partner;
   const collageId = Number(req.params.id);
   if (!Number.isSafeInteger(collageId) || collageId < 1) return res.status(400).json({ error: 'Некорректный коллаж.' });
-  const collage = db.prepare("SELECT id FROM collages WHERE id = ? AND city_id = ? AND status = 'ready'")
+  const collage = db.prepare("SELECT id FROM collages WHERE id = ? AND city_id = ? AND status = 'ready' AND storage_path LIKE '%.pdf'")
     .get(collageId, partner.city_id) as { id: number } | undefined;
   if (!collage) return res.status(404).json({ error: 'Готовый коллаж не найден.' });
   try { res.json({ url: collageDownloadUrl(req, partner.city_id, collageId, 'admin', partner.id) }); }
@@ -882,7 +911,7 @@ app.get('/api/collage-download/:cityId/:id/:purpose/:token', (req, res) => {
 
   const collage = db.prepare("SELECT storage_path, user_id FROM collages WHERE id = ? AND city_id = ? AND status = 'ready'")
     .get(collageId, cityId) as { storage_path: string; user_id: number } | undefined;
-  if (!collage?.storage_path) return res.status(404).json({ error: 'Коллаж не найден.' });
+  if (!collage?.storage_path || !collage.storage_path.toLowerCase().endsWith('.pdf')) return res.status(404).json({ error: 'PDF-коллаж не найден.' });
   if (claims.purpose === 'participant') {
     if (!isCollageOpen(cityId) || collage.user_id !== claims.principalId) return res.status(404).json({ error: 'Коллаж пока недоступен.' });
   } else {
@@ -890,7 +919,8 @@ app.get('/api/collage-download/:cityId/:id/:purpose/:token', (req, res) => {
       .get(claims.principalId, cityId) as { id: number } | undefined;
     if (!partner) return res.status(403).json({ error: 'Административный доступ отозван.' });
   }
-  sendCollageDownload(res, collage.storage_path, collageId);
+  if (req.query.view === '1') sendCollageInline(res, collage.storage_path);
+  else sendCollageDownload(res, collage.storage_path, collageId);
 });
 
 app.get('/api/partner/holiday/collages', requirePartner, requireOrganizer, (req, res) => {
@@ -898,13 +928,13 @@ app.get('/api/partner/holiday/collages', requirePartner, requireOrganizer, (req,
   res.json(db.prepare(`SELECT c.*, u.first_name AS user_name,
     (SELECT status FROM collage_delivery_log l WHERE l.collage_id = c.id ORDER BY l.created_at DESC LIMIT 1) AS delivery_status,
     (SELECT error FROM collage_delivery_log l WHERE l.collage_id = c.id ORDER BY l.created_at DESC LIMIT 1) AS delivery_error
-    FROM collages c JOIN users u ON u.id = c.user_id WHERE c.city_id = ? ORDER BY c.created_at DESC LIMIT 500`).all(cityId));
+    FROM collages c JOIN users u ON u.id = c.user_id WHERE c.city_id = ? AND c.storage_path LIKE '%.pdf' ORDER BY c.created_at DESC LIMIT 500`).all(cityId));
 });
 
 app.post('/api/partner/holiday/collages/:id/send', requirePartner, requireOrganizer, asyncHandler(async (req, res) => {
   const partner = res.locals.partner as Partner;
   if (!isCollageOpen(partner.city_id)) return res.status(409).json({ error: 'Отправка коллажей участникам откроется 31 декабря.' });
-  const collage = db.prepare('SELECT user_id FROM collages WHERE id = ? AND city_id = ?').get(Number(req.params.id), partner.city_id) as { user_id: number } | undefined;
+  const collage = db.prepare("SELECT user_id FROM collages WHERE id = ? AND city_id = ? AND status = 'ready' AND storage_path LIKE '%.pdf'").get(Number(req.params.id), partner.city_id) as { user_id: number } | undefined;
   if (!collage) return res.status(404).json({ error: 'Коллаж не найден.' });
   try {
     const result = await sendCollage(partner.city_id, collage.user_id, Number(req.params.id), req.body?.force === true);

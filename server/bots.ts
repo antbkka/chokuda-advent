@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { Telegraf, Markup } from 'telegraf';
 import { db, ensureUser } from './db.js';
 import { createNotificationsForOpenHolidayTasks, createStaffModerationNotification, createUserNotification } from './notifications.js';
 import { redeemPartnerInvitation } from './invitations.js';
+import { renderCollagePdf } from './collage-render.js';
 
 const MAX_DELIVERY_ATTEMPTS = Math.max(1, Number(process.env.WISH_MAX_DELIVERY_ATTEMPTS ?? 3));
 const deliveryIntervalMs = Math.max(60_000, Number(process.env.WISH_DELIVERY_INTERVAL_MS ?? 300_000));
@@ -198,83 +199,147 @@ function cityLocalDate(cityId: string, now: Date) {
 
 export function isCollageOpen(cityId: string, now = new Date()) {
   const local = cityLocalDate(cityId, now);
-  const hour = Math.max(0, Math.min(23, Number(process.env.COLLAGE_LAUNCH_HOUR ?? 0)));
+  const hour = Math.max(0, Math.min(23, Number(process.env.COLLAGE_LAUNCH_HOUR ?? 12)));
   const minute = Math.max(0, Math.min(59, Number(process.env.COLLAGE_LAUNCH_MINUTE ?? 0)));
   return local.month === 12 && local.day === 31 && (local.hour > hour || (local.hour === hour && local.minute >= minute));
 }
 
 type GeneratedCollage = { userId: number; collageId: number };
-type CityCollageResult = { generated: number; collages: GeneratedCollage[] };
+type CityCollageResult = { generated: number; collages: GeneratedCollage[]; errors: { userId: number; message: string }[] };
 
-function xmlText(value: string) {
-  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
+function formatTaskDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return `31 декабря ${new Date().getFullYear()} года`;
+  return new Intl.DateTimeFormat('ru-RU', {
+    timeZone: 'Europe/Moscow', day: 'numeric', month: 'long', year: 'numeric'
+  }).format(date).replace(/ г\.?$/, ' года');
 }
 
-function createCollagesForCity(cityId: string): CityCollageResult {
+function createCollagesForCity(cityId: string, onlyUserId?: number, cleanupOriginals = true): CityCollageResult {
   if (!['rostov', 'krasnodar'].includes(cityId)) throw new Error('UNKNOWN_CITY');
-  const users = db.prepare("SELECT DISTINCT user_id FROM photo_submissions WHERE city_id = ? AND status = 'accepted' AND storage_path IS NOT NULL").all(cityId) as { user_id: number }[];
+  const users = (onlyUserId === undefined
+    ? db.prepare("SELECT DISTINCT user_id FROM photo_submissions WHERE city_id = ? AND status = 'accepted' AND storage_path IS NOT NULL").all(cityId)
+    : db.prepare("SELECT DISTINCT user_id FROM photo_submissions WHERE city_id = ? AND user_id = ? AND status = 'accepted' AND storage_path IS NOT NULL").all(cityId, onlyUserId)) as { user_id: number }[];
   let generated = 0;
   const collages: GeneratedCollage[] = [];
+  const errors: { userId: number; message: string }[] = [];
   const root = resolve(process.env.PHOTO_STORAGE_PATH ?? './data/photos');
 
   for (const user of users) {
-    const rows = db.prepare("SELECT p.id, p.storage_path, t.title, t.door FROM photo_submissions p JOIN advent_tasks t ON t.id = p.task_id WHERE p.city_id = ? AND p.user_id = ? AND p.status = 'accepted' AND p.storage_path IS NOT NULL ORDER BY p.created_at, p.id").all(cityId, user.user_id) as { id: number; storage_path: string; title: string; door: number }[];
+    try {
+    const rows = db.prepare(`SELECT p.id, p.storage_path, t.title, t.door, t.opens_at
+      FROM photo_submissions p JOIN advent_tasks t ON t.id = p.task_id
+      WHERE p.city_id = ? AND p.user_id = ? AND p.status = 'accepted' AND p.storage_path IS NOT NULL
+      ORDER BY t.door, p.created_at, p.id`).all(cityId, user.user_id) as { id: number; storage_path: string; title: string; door: number; opens_at: string }[];
     if (!rows.length) continue;
-    const legacySourceHash = createHash('sha256').update(JSON.stringify(rows)).digest('hex');
-    const sourceHash = createHash('sha256').update(`CHOKUDA_SVG_V2:${JSON.stringify(rows)}`).digest('hex');
-    const key = `${cityId}/${user.user_id}/collages/${sourceHash}.svg`;
-    const imageBlocks = rows.flatMap((row, index) => {
-      try {
-        const absolute = resolve(root, row.storage_path);
-        // Embed the original upload directly. This preserves source quality and avoids
-        // requiring ImageMagick (which is often absent on Windows developer machines).
-        if (!existsSync(absolute)) throw new Error(`PHOTO_FILE_NOT_FOUND: ${row.storage_path}`);
-        const extension = absolute.toLowerCase().split('.').pop() ?? '';
-        const mime = extension === 'png' ? 'image/png' : extension === 'webp' ? 'image/webp' : 'image/jpeg';
-        const photo = readFileSync(absolute).toString('base64');
-        const column = index % 2;
-        const line = Math.floor(index / 2);
-        const x = 36 + column * 426;
-        const y = 166 + line * 282;
-        const title = xmlText(row.title.length > 34 ? `${row.title.slice(0, 31)}…` : row.title);
-        return [`<g><rect x="${x}" y="${y}" width="402" height="258" rx="18" fill="#1b2220" stroke="#35413b"/><image href="data:${mime};base64,${photo}" x="${x + 10}" y="${y + 10}" width="382" height="202" preserveAspectRatio="xMidYMid slice"/><rect x="${x + 10}" y="${y + 10}" width="382" height="202" rx="12" fill="none" stroke="#d6f34a" stroke-opacity=".28"/><text x="${x + 16}" y="${y + 239}" fill="#d6f34a" font-size="16" font-family="Arial, sans-serif" font-weight="700">ДЕНЬ ${row.door}</text><text x="${x + 124}" y="${y + 239}" fill="#fff8ee" font-size="16" font-family="Arial, sans-serif">${title}</text></g>`];
-      } catch (error) {
-        console.error(`[collage:${cityId}] cannot render photo submission ${row.id} (${row.storage_path})`, error);
-        throw error;
-      }
-    }).join('');
-    if (!imageBlocks) continue;
 
+    const sourceHash = createHash('sha256').update(`CHOKUDA_PRINT_PDF_V1:${JSON.stringify(rows)}`).digest('hex');
+    const current = db.prepare('SELECT id, storage_path FROM collages WHERE city_id = ? AND user_id = ? AND source_hash = ?').get(cityId, user.user_id, sourceHash) as { id: number; storage_path: string } | undefined;
+    if (current && existsSync(resolve(root, current.storage_path))) {
+      // Recover safely if the process stopped after saving the PDF but before purging originals.
+      if (cleanupOriginals) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        for (const row of rows) db.prepare('UPDATE photo_submissions SET storage_path = NULL WHERE id = ? AND city_id = ? AND user_id = ?').run(row.id, cityId, user.user_id);
+        db.exec('COMMIT');
+      } catch (error) { db.exec('ROLLBACK'); throw error; }
+      for (const row of rows) {
+        try { unlinkSync(resolve(root, row.storage_path)); }
+        catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn(`[collage:${cityId}] original cleanup failed for ${row.id}`, error); }
+      }
+      }
+      collages.push({ userId: user.user_id, collageId: current.id });
+      continue;
+    }
+
+    const cards = rows.map((row) => {
+      const absolute = resolve(root, row.storage_path);
+      if (!existsSync(absolute)) throw new Error(`PHOTO_FILE_NOT_FOUND:${row.storage_path}`);
+      return { cityId: cityId as 'rostov' | 'krasnodar', photoPath: absolute, taskTitle: row.title, day: row.door, date: formatTaskDate(row.opens_at) };
+    });
     const directory = resolve(root, cityId, String(user.user_id), 'collages');
     mkdirSync(directory, { recursive: true });
-    const filePath = resolve(root, key);
-    try {
-    const collageHeight = 166 + Math.ceil(rows.length / 2) * 282 + 74;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="${collageHeight}" viewBox="0 0 900 ${collageHeight}"><rect width="100%" height="100%" fill="#101615"/><circle cx="842" cy="55" r="82" fill="#d6f34a" opacity=".055"/><text x="38" y="58" fill="#d6f34a" font-size="22" font-family="Arial, sans-serif" font-weight="700" letter-spacing="2">✳ CHOKUDA</text><text x="38" y="112" fill="#fff8ee" font-size="38" font-family="Arial, sans-serif" font-weight="700">Твой декабрь в кадре</text><text x="40" y="140" fill="#aab4ac" font-size="15" font-family="Arial, sans-serif">Моменты, которые хочется сохранить</text>${imageBlocks}<path d="M36 ${collageHeight - 34} H864" stroke="#35413b"/><text x="38" y="${collageHeight - 12}" fill="#d6f34a" font-size="13" font-family="Arial, sans-serif" letter-spacing="2">CHOKUDA · ПОЧТА НОВОГОДНИХ ЧУДЕС</text></svg>`;
-    writeFileSync(filePath, svg, { flag: 'w' });
-    } catch (error) {
-      // A previous attempt may have written the immutable source-hash file before its DB row.
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    const relativePath = `${cityId}/${user.user_id}/collages/${sourceHash}.pdf`;
+    const absolutePath = resolve(root, relativePath);
+    const rendered = renderCollagePdf(cards, absolutePath);
+    console.info(`[collage:${cityId}] PDF created for user ${user.user_id}: ${rendered.pages} pages, ${rendered.bytes} bytes`);
+
+    let collageId: number;
+    if (current) {
+      db.prepare("UPDATE collages SET storage_path = ?, status = 'ready', error = NULL, sent_at = NULL WHERE id = ?").run(relativePath, current.id);
+      collageId = current.id;
+    } else {
+      const inserted = db.prepare("INSERT OR IGNORE INTO collages(city_id,user_id,storage_path,source_hash,status) VALUES(?,?,?,?,'ready')").run(cityId, user.user_id, relativePath, sourceHash);
+      const saved = db.prepare('SELECT id FROM collages WHERE city_id = ? AND user_id = ? AND source_hash = ?').get(cityId, user.user_id, sourceHash) as { id: number };
+      collageId = saved.id;
+      if (Number(inserted.changes) > 0) generated++;
     }
 
-    const current = db.prepare('SELECT id FROM collages WHERE city_id = ? AND user_id = ? AND source_hash = ?').get(cityId, user.user_id, sourceHash) as { id: number } | undefined;
-    const legacy = current ? undefined : db.prepare("SELECT id FROM collages WHERE city_id = ? AND user_id = ? AND source_hash = ? AND storage_path LIKE '%.svg'").get(cityId, user.user_id, legacySourceHash) as { id: number } | undefined;
-    if (legacy) {
-      // Upgrade the existing record in place: preserve delivery history and avoid sending a duplicate collage.
-      db.prepare("UPDATE collages SET storage_path = ?, source_hash = ?, status = 'ready', error = NULL WHERE id = ?").run(key, sourceHash, legacy.id);
+    // Delete originals only after the final PDF is rendered and the DB record is durable.
+    if (cleanupOriginals) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const row of rows) {
+        db.prepare('UPDATE photo_submissions SET storage_path = NULL WHERE id = ? AND city_id = ? AND user_id = ?').run(row.id, cityId, user.user_id);
+      }
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
     }
-    const inserted = current || legacy ? { changes: 0 } : db.prepare("INSERT OR IGNORE INTO collages(city_id,user_id,storage_path,source_hash,status) VALUES(?,?,?,?,'ready')").run(cityId, user.user_id, key, sourceHash);
-    if (Number(inserted.changes) > 0) generated++;
-    const collage = db.prepare('SELECT id FROM collages WHERE city_id = ? AND user_id = ? AND source_hash = ?').get(cityId, user.user_id, sourceHash) as { id: number } | undefined;
-    if (collage) collages.push({ userId: user.user_id, collageId: collage.id });
+    for (const row of rows) {
+      try { unlinkSync(resolve(root, row.storage_path)); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn(`[collage:${cityId}] original cleanup failed for ${row.id}`, error); }
+    }
+    }
+    collages.push({ userId: user.user_id, collageId });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      errors.push({ userId: user.user_id, message });
+      console.error(`[collage:${cityId}] failed to generate PDF for user ${user.user_id}; originals were kept when generation did not complete`, error);
+    }
   }
-  return { generated, collages };
+  return { generated, collages, errors };
+}
+
+/** Generate a non-destructive PDF preview for one internal user ID; never delivers it. */
+export function generateCollagePreviewForUser(cityId: string, userId: number) {
+  if (!['rostov', 'krasnodar'].includes(cityId)) throw new Error('UNKNOWN_CITY');
+  if (!Number.isSafeInteger(userId) || userId < 1) throw new Error('INVALID_USER_ID');
+  if (collageRunning) throw new Error('COLLAGE_GENERATION_BUSY');
+  collageRunning = true;
+  try {
+    const result = createCollagesForCity(cityId, userId, false);
+    if (result.errors.length) throw new Error(result.errors[0].message);
+    if (!result.collages.length) throw new Error('NO_ACCEPTED_PHOTOS_FOR_USER');
+    return result.collages[0];
+  } finally {
+    collageRunning = false;
+  }
+}
+
+
+function pendingCollagesForCity(cityId: string) {
+  return db.prepare(`SELECT c.id AS collageId, c.user_id AS userId FROM collages c
+    WHERE c.city_id = ? AND c.status = 'ready' AND c.storage_path LIKE '%.pdf' AND c.sent_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM collage_delivery_log l WHERE l.collage_id = c.id AND l.status = 'sent')
+    ORDER BY c.user_id, c.id`).all(cityId) as GeneratedCollage[];
+}
+
+function cleanupExpiredCollages(now = new Date()) {
+  const cutoff = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const expired = db.prepare("SELECT id, storage_path FROM collages WHERE status = 'ready' AND datetime(created_at) <= datetime(?)").all(cutoff) as { id: number; storage_path: string }[];
+  const root = resolve(process.env.PHOTO_STORAGE_PATH ?? './data/photos');
+  for (const item of expired) {
+    try { unlinkSync(resolve(root, item.storage_path)); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') continue; }
+    db.prepare("UPDATE collages SET status = 'failed', error = 'Файл автоматически удалён по сроку хранения (30 дней).' WHERE id = ?").run(item.id);
+  }
 }
 
 /**
- * Admin-triggered generation for one city. Before Dec 31 this only prepares the
- * admin-side collage records; the participant API and file endpoint remain date-gated.
- * On/after the configured launch time, generated collages are delivered as well.
+ * Admin-triggered generation for one city. Before the release time it reports the number
+ * of eligible participants without rendering or deleting source photos. On release day it
+ * creates the multi-page PDF, then delivers it through the city bot.
  */
 export async function generateCollagesForCity(cityId: string, now = new Date()) {
   if (!['rostov', 'krasnodar'].includes(cityId)) throw new Error('UNKNOWN_CITY');
@@ -283,10 +348,15 @@ export async function generateCollagesForCity(cityId: string, now = new Date()) 
   let sent = 0;
   let failed = 0;
   try {
-    const result = createCollagesForCity(cityId);
+    cleanupExpiredCollages();
     const deliveryDeferred = !isCollageOpen(cityId, now);
+    if (deliveryDeferred) {
+      const total = Number((db.prepare("SELECT COUNT(DISTINCT user_id) AS count FROM photo_submissions WHERE city_id = ? AND status = 'accepted' AND storage_path IS NOT NULL").get(cityId) as { count: number }).count);
+      return { skipped: false, generated: 0, total, sent: 0, failed: 0, deliveryDeferred: true };
+    }
+    const result = createCollagesForCity(cityId);
     if (!deliveryDeferred) {
-      for (const item of result.collages) {
+      for (const item of pendingCollagesForCity(cityId)) {
         try {
           const response = await sendCollage(cityId, item.userId, item.collageId, false);
           if (response.sent) sent++;
@@ -295,7 +365,7 @@ export async function generateCollagesForCity(cityId: string, now = new Date()) 
         }
       }
     }
-    return { skipped: false, generated: result.generated, total: result.collages.length, sent, failed, deliveryDeferred };
+    return { skipped: false, generated: result.generated, total: result.collages.length, sent, failed, deliveryDeferred, errors: result.errors };
   } finally {
     collageRunning = false;
   }
@@ -308,11 +378,12 @@ export async function generateAndDeliverCollages(now = new Date()) {
   let sent = 0;
   let failed = 0;
   try {
+    cleanupExpiredCollages();
     for (const cityId of ['rostov', 'krasnodar']) {
       if (!isCollageOpen(cityId, now)) continue;
       const result = createCollagesForCity(cityId);
       generated += result.generated;
-      for (const item of result.collages) {
+      for (const item of pendingCollagesForCity(cityId)) {
         try {
           const response = await sendCollage(cityId, item.userId, item.collageId, false);
           if (response.sent) sent++;
@@ -367,10 +438,8 @@ export async function sendCollage(cityId: string, userId: number, collageId: num
         }]]
       }
     };
-    // Telegram accepts JPEG/PNG as photos, but SVG only as a document.
-    const result = extension === 'svg'
-      ? await bot.telegram.sendDocument!(collage.telegram_id.split(':')[1], { source, filename: fileName }, extra)
-      : await bot.telegram.sendPhoto!(collage.telegram_id.split(':')[1], { source, filename: fileName }, extra);
+    // The final artifact is a multi-page PDF, so always deliver it as a document.
+    const result = await bot.telegram.sendDocument!(collage.telegram_id.split(':')[1], { source, filename: fileName }, extra);
     db.prepare("INSERT INTO collage_delivery_log(collage_id, city_id, user_id, status, error) VALUES (?, ?, ?, 'sent', NULL)").run(collageId, cityId, userId);
     db.prepare('UPDATE collages SET sent_at = CURRENT_TIMESTAMP WHERE id = ?').run(collageId);
     return { sent: true, messageId: result.message_id ?? null };

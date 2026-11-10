@@ -128,14 +128,14 @@ async function migrationAndStyleScenario() {
   // Admin preview is available before Dec 31, while the public participant route remains gated.
   database.prepare('INSERT OR IGNORE INTO users(telegram_id, first_name) VALUES(?, ?)').run(`rostov:${guestId}`, 'Preview guest');
   const previewUser = database.prepare('SELECT id FROM users WHERE telegram_id = ?').get(`rostov:${guestId}`) as { id: number };
-  const previewRelativePath = `rostov/${previewUser.id}/collages/admin-preview.svg`;
+  const previewRelativePath = `rostov/${previewUser.id}/collages/admin-preview.pdf`;
   const previewAbsolutePath = join(tempDir, 'photos', previewRelativePath);
   mkdirSync(join(tempDir, 'photos', 'rostov', String(previewUser.id), 'collages'), { recursive: true });
-  writeFileSync(previewAbsolutePath, '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#000"/></svg>');
+  writeFileSync(previewAbsolutePath, '%PDF-1.4\n% test preview');
   const previewInsert = database.prepare("INSERT INTO collages(city_id,user_id,storage_path,source_hash,status) VALUES('rostov',?,?,?,'ready') RETURNING id").get(previewUser.id, previewRelativePath, 'admin-preview-test') as { id: number };
   const adminPreview = await request(`/api/partner/holiday/collages/${previewInsert.id}/file`, adminId);
   assert.equal(adminPreview.status, 200, 'organizers can preview a ready collage before the public release date');
-  assert.match(adminPreview.headers.get('content-type') ?? '', /image\/svg\+xml/);
+  assert.match(adminPreview.headers.get('content-type') ?? '', /application\/pdf/);
   const participantPreview = await request(`/api/partner/holiday/collages/${previewInsert.id}/file`, guestId);
   assert.equal(participantPreview.status, 403, 'ordinary participants cannot use the admin preview endpoint');
   const earlyCollageSend = await request('/api/partner/holiday/collages/1/send', adminId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ force: true }) });
