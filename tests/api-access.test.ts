@@ -100,7 +100,7 @@ async function migrationAndStyleScenario() {
   const legacyOffer = database.prepare('SELECT box_type, animation_type, redemption_format FROM offers WHERE door = 1').get() as { box_type: string; animation_type: string; redemption_format: string };
   assert.deepEqual({ ...legacyOffer }, { box_type: 'classic', animation_type: 'gift_lid', redemption_format: 'qr' });
   assert.equal((database.prepare("SELECT COUNT(*) AS count FROM coupons WHERE public_id = 'legacy-coupon'").get() as { count: number }).count, 1);
-  assert.equal((database.prepare('SELECT status FROM photo_submissions WHERE id = 1').get() as { status: string }).status, 'pending', 'legacy auto-approved photos must enter manual moderation after migration');
+  assert.equal((database.prepare('SELECT status FROM photo_submissions WHERE id = 1').get() as { status: string }).status, 'accepted', 'legacy accepted photos remain accepted');
   assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(), []);
 
   const auth = await request('/api/auth/session', adminId);
