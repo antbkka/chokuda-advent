@@ -392,7 +392,8 @@ async function crossCityIsolationScenario() {
   const rostovStaffResponse = await cityRequest('rostov', '/api/partner/staff', rostovOrganizerId);
   assert.equal(rostovStaffResponse.status, 200);
   const rostovVisibleStaff = await rostovStaffResponse.json() as { role: string; isSuperadmin: boolean }[];
-  assert.ok(rostovVisibleStaff.every((member) => member.role === 'partner' && !member.isSuperadmin), 'Rostov administrator sees only Rostov team');
+  assert.deepEqual(new Set(rostovVisibleStaff.map((member) => member.telegram_id)), new Set([String(adminId), String(rostovOrganizerId)]), 'Rostov administrator sees only Rostov staff, never Krasnodar staff');
+  assert.ok(rostovVisibleStaff.every((member) => member.role === 'organizer' && member.isSuperadmin), 'Rostov superadmins retain organizer access');
   const attemptAdminInvite = await cityRequest('rostov', '/api/partner/invitations', rostovOrganizerId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Forbidden admin invite', role: 'organizer' }) });
   assert.equal(attemptAdminInvite.status, 400, 'administrator invitations are disabled');
   const krasPartner = database.prepare('SELECT id FROM partners WHERE telegram_id = ? AND city_id = ?').get(String(krasPartnerId), 'krasnodar') as { id: number };
