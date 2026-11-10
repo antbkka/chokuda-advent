@@ -572,7 +572,16 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
   // Do not accept Telegram chat photos as a second, inconsistent upload path.
 
 
-  bot.launch().catch(() => console.error(`Bot ${cityId} failed to start. Check the bot configuration and network connection.`));
-  bot.telegram.getMe().then((info) => db.prepare('UPDATE cities SET bot_username = ? WHERE id = ?').run(info.username ?? null, cityId)).catch(() => undefined);
-  console.info(`Bot ${cityId} ready`);
+  bot.launch()
+    .then(() => console.info(`Bot ${cityId} polling started successfully.`))
+    .catch((error: unknown) => {
+      const detail = error instanceof Error ? error.message : String(error);
+      console.error(`Bot ${cityId} failed to start: ${detail}`);
+    });
+  bot.telegram.getMe()
+    .then((info) => db.prepare('UPDATE cities SET bot_username = ? WHERE id = ?').run(info.username ?? null, cityId))
+    .catch((error: unknown) => {
+      const detail = error instanceof Error ? error.message : String(error);
+      console.error(`Bot ${cityId} identity lookup failed: ${detail}`);
+    });
 }
