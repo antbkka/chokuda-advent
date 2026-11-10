@@ -105,8 +105,9 @@ test('isolated preview generates a PDF without sending or deleting source photos
   const sentBefore = sent.length;
   const source = db.prepare('SELECT storage_path FROM photo_submissions WHERE id = ?').get(submissionId) as { storage_path: string };
   const result = generateCollagePreviewForUser('rostov', user.id);
-  const collage = db.prepare('SELECT storage_path, status FROM collages WHERE id = ?').get(result.collageId) as { storage_path: string; status: string };
+  const collage = db.prepare('SELECT storage_path, status, is_preview FROM collages WHERE id = ?').get(result.collageId) as { storage_path: string; status: string; is_preview: number };
   assert.equal(collage.status, 'ready');
+  assert.equal(collage.is_preview, 1, 'preview collages are marked as non-deliverable');
   assert.equal(readFileSync(resolve(photoRoot, collage.storage_path)).subarray(0, 5).toString(), '%PDF-');
   assert.ok(existsSync(resolve(photoRoot, source.storage_path)), 'original photo remains on disk');
   assert.equal((db.prepare('SELECT storage_path FROM photo_submissions WHERE id = ?').get(submissionId) as { storage_path: string }).storage_path, source.storage_path);
