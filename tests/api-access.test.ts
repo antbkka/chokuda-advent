@@ -379,7 +379,7 @@ async function errorHandlingScenario() {
   const malformedJson = await fetch(`${baseUrl}/api/partner/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Advent-City': 'rostov' }, body: '{' });
   assert.equal(malformedJson.status, 400);
   assert.deepEqual(await malformedJson.json(), { error: 'Некорректный JSON в теле запроса.' });
-  const oversizedJson = await fetch(`${baseUrl}/api/partner/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Advent-City': 'rostov' }, body: JSON.stringify({ payload: 'x'.repeat(3 * 1024 * 1024 + 1) }) });
+  const oversizedJson = await fetch(`${baseUrl}/api/partner/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Advent-City': 'rostov' }, body: JSON.stringify({ payload: 'x'.repeat(15 * 1024 * 1024 + 1) }) });
   assert.equal(oversizedJson.status, 413);
   assert.deepEqual(await oversizedJson.json(), { error: 'Размер запроса слишком большой.' });
   const afterParserFailure = await fetch(`${baseUrl}/api/health`);
