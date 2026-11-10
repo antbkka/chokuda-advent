@@ -28,6 +28,11 @@ jobs:
           node-version: 22.20.0
           cache: npm
 
+      - name: Install native image dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends imagemagick librsvg2-bin fonts-liberation fonts-noto-core
+
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
 
