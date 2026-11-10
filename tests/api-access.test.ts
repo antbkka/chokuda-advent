@@ -117,7 +117,7 @@ async function migrationAndStyleScenario() {
   assert.equal(initialStaff.status, 200);
   assert.equal(initialAdmins.length, 2);
   assert.ok(initialAdmins.every((member) => member.isSuperadmin));
-  assert.deepEqual(new Set(initialAdmins.map((member) => member.telegram_id)), new Set([String(adminId), String(adminId + 10)]));
+  assert.deepEqual(new Set(initialAdmins.map((member) => member.telegram_id)), new Set([String(adminId), String(rostovOrganizerId)]));
   const generateCollages = await request('/api/partner/holiday/collages/generate', adminId, { method: 'POST' });
   assert.equal(generateCollages.status, 200, 'organizer collage generation route must exist');
   const generateResult = await generateCollages.json() as { cityId: string; deliveryDeferred: boolean; message: string };
