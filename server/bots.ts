@@ -234,7 +234,8 @@ function createCollagesForCity(cityId: string, onlyUserId?: number, cleanupOrigi
     if (!rows.length) continue;
 
     const sourceHash = createHash('sha256').update(`CHOKUDA_PRINT_PDF_V1:${JSON.stringify(rows)}`).digest('hex');
-    const current = db.prepare('SELECT id, storage_path FROM collages WHERE city_id = ? AND user_id = ? AND source_hash = ?').get(cityId, user.user_id, sourceHash) as { id: number; storage_path: string } | undefined;
+    const isPreview = cleanupOriginals ? 0 : 1;
+    const current = db.prepare('SELECT id, storage_path FROM collages WHERE city_id = ? AND user_id = ? AND source_hash = ? AND is_preview = ?').get(cityId, user.user_id, sourceHash, isPreview) as { id: number; storage_path: string } | undefined;
     if (current && existsSync(resolve(root, current.storage_path))) {
       // Recover safely if the process stopped after saving the PDF but before purging originals.
       if (cleanupOriginals) {
@@ -266,10 +267,10 @@ function createCollagesForCity(cityId: string, onlyUserId?: number, cleanupOrigi
 
     let collageId: number;
     if (current) {
-      db.prepare("UPDATE collages SET storage_path = ?, status = 'ready', error = NULL, sent_at = NULL WHERE id = ?").run(relativePath, current.id);
+      db.prepare("UPDATE collages SET storage_path = ?, status = 'ready', error = NULL, sent_at = NULL, is_preview = ? WHERE id = ?").run(relativePath, isPreview, current.id);
       collageId = current.id;
     } else {
-      const inserted = db.prepare("INSERT OR IGNORE INTO collages(city_id,user_id,storage_path,source_hash,status) VALUES(?,?,?,?,'ready')").run(cityId, user.user_id, relativePath, sourceHash);
+      const inserted = db.prepare("INSERT OR IGNORE INTO collages(city_id,user_id,storage_path,source_hash,status,is_preview) VALUES(?,?,?,?,'ready',?)").run(cityId, user.user_id, relativePath, sourceHash, isPreview);
       const saved = db.prepare('SELECT id FROM collages WHERE city_id = ? AND user_id = ? AND source_hash = ?').get(cityId, user.user_id, sourceHash) as { id: number };
       collageId = saved.id;
       if (Number(inserted.changes) > 0) generated++;
@@ -321,7 +322,7 @@ export function generateCollagePreviewForUser(cityId: string, userId: number) {
 
 function pendingCollagesForCity(cityId: string) {
   return db.prepare(`SELECT c.id AS collageId, c.user_id AS userId FROM collages c
-    WHERE c.city_id = ? AND c.status = 'ready' AND c.storage_path LIKE '%.pdf' AND c.sent_at IS NULL
+    WHERE c.city_id = ? AND c.status = 'ready' AND c.is_preview = 0 AND c.storage_path LIKE '%.pdf' AND c.sent_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM collage_delivery_log l WHERE l.collage_id = c.id AND l.status = 'sent')
     ORDER BY c.user_id, c.id`).all(cityId) as GeneratedCollage[];
 }
