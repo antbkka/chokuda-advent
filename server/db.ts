@@ -282,7 +282,7 @@ if (photoSchema && (!photoSchema.sql.includes("'pending'") || /DEFAULT\s+'accept
       UNIQUE(city_id, user_id, task_id, telegram_file_unique_id)
     );
     INSERT INTO photo_submissions(id,city_id,task_id,user_id,telegram_file_id,telegram_file_unique_id,storage_path,mime_type,file_size,width,height,caption,status,created_at)
-      SELECT id,city_id,task_id,user_id,telegram_file_id,telegram_file_unique_id,storage_path,mime_type,file_size,width,height,caption,CASE WHEN status = 'accepted' THEN 'pending' ELSE status END,created_at FROM photo_submissions_legacy;
+      SELECT id,city_id,task_id,user_id,telegram_file_id,telegram_file_unique_id,storage_path,mime_type,file_size,width,height,caption,status,created_at FROM photo_submissions_legacy;
     DROP TABLE photo_submissions_legacy;
     COMMIT;`);
 }
