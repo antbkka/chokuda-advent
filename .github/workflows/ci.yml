@@ -22,6 +22,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate operational scripts
+        run: bash -n scripts/backup.sh
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
