@@ -19,7 +19,7 @@ fi
 
 restart_app() {
   if [[ "$WAS_STOPPED" -eq 1 ]]; then
-    docker compose -f "$PROJECT_DIR/docker-compose.yml" -f "$PROJECT_DIR/docker-compose.yml" start chokuda >/dev/null
+    docker compose -f "$PROJECT_DIR/docker-compose.yml" start chokuda >/dev/null
   fi
 }
 trap restart_app EXIT
