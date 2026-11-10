@@ -371,7 +371,9 @@ async function holidayModerationScenario() {
   const rejectPhoto = await request(`/api/partner/holiday/photos/${createdPhoto.id}`, adminId, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'rejected' }) });
   assert.equal(rejectPhoto.status, 200);
   const rejectedAlbum = await request('/api/holiday/me', guestId);
-  assert.equal((await rejectedAlbum.json() as { photoTaskSubmissions: { task_id: number; status: string }[] }).photoTaskSubmissions.length, 0);
+  const remainingSubmissions = (await rejectedAlbum.json() as { photoTaskSubmissions: { task_id: number; status: string }[] }).photoTaskSubmissions;
+  assert.equal(remainingSubmissions.length, 1, 'rejecting one photo must not remove another pending submission');
+  assert.equal(remainingSubmissions[0]?.status, 'pending');
   assert.equal((await request(`/api/holiday/photos/${createdPhoto.id}/file`, guestId)).status, 404);
   const photoModerationAlert = await request('/api/notifications', adminId);
   assert.ok((await photoModerationAlert.json() as { notifications: { target: string }[] }).notifications.some((item) => item.target === 'admin-photos'));
