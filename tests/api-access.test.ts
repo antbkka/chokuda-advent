@@ -100,7 +100,7 @@ async function migrationAndStyleScenario() {
   const legacyOffer = database.prepare('SELECT box_type, animation_type, redemption_format FROM offers WHERE door = 1').get() as { box_type: string; animation_type: string; redemption_format: string };
   assert.deepEqual({ ...legacyOffer }, { box_type: 'classic', animation_type: 'gift_lid', redemption_format: 'qr' });
   assert.equal((database.prepare("SELECT COUNT(*) AS count FROM coupons WHERE public_id = 'legacy-coupon'").get() as { count: number }).count, 1);
-  assert.equal((database.prepare('SELECT status FROM photo_submissions WHERE id = 1').get() as { status: string }).status, 'pending', 'legacy auto-approved photos must enter manual moderation after migration');
+  assert.equal((database.prepare('SELECT status FROM photo_submissions WHERE id = 1').get() as { status: string }).status, 'accepted', 'legacy accepted photos remain accepted');
   assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(), []);
 
   const auth = await request('/api/auth/session', adminId);
@@ -348,35 +348,29 @@ async function holidayModerationScenario() {
   const photoResponse = await request('/api/holiday/photos', guestId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ taskId: photoTask.id, dataUrl: tinyPng, width: 1, height: 1 }) });
   assert.equal(photoResponse.status, 201);
   const createdPhoto = await photoResponse.json() as { id: number; status: string };
-  assert.equal(createdPhoto.status, 'pending');
-  assert.equal((database.prepare('SELECT status FROM photo_submissions WHERE id = ?').get(createdPhoto.id) as { status: string }).status, 'pending');
+  assert.equal(createdPhoto.status, 'accepted');
+  assert.equal((database.prepare('SELECT status FROM photo_submissions WHERE id = ?').get(createdPhoto.id) as { status: string }).status, 'accepted');
   const secondPhotoAttempt = await request('/api/holiday/photos', guestId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ taskId: photoTask.id, dataUrl: tinyPng, width: 1, height: 1 }) });
   assert.equal(secondPhotoAttempt.status, 201, 'the configured limit of two photos must allow a second submission');
   const thirdPhotoAttempt = await request('/api/holiday/photos', guestId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ taskId: photoTask.id, dataUrl: tinyPng, width: 1, height: 1 }) });
   assert.equal(thirdPhotoAttempt.status, 409, 'a participant cannot exceed the configured limit of two photos');
   const userAlbum = await request('/api/holiday/me', guestId);
-  assert.equal((await userAlbum.json() as { photoTaskSubmissions: { task_id: number; status: string }[] }).photoTaskSubmissions[0]?.status, 'pending', 'participant receives only task completion state, not photo files');
+  assert.equal((await userAlbum.json() as { photoTaskSubmissions: { task_id: number; status: string }[] }).photoTaskSubmissions[0]?.status, 'accepted', 'photo submission is accepted immediately');
   const hiddenPhotoFile = await request(`/api/holiday/photos/${createdPhoto.id}/file`, guestId);
-  assert.equal(hiddenPhotoFile.status, 404, 'pending photo must not be accessible to participants');
+  assert.equal(hiddenPhotoFile.status, 404, 'participant photos remain hidden until the final collage');
   const adminPhotos = await request('/api/partner/holiday/photos', adminId);
   assert.equal(adminPhotos.status, 200);
-  assert.ok((await adminPhotos.json() as { id: number; status: string }[]).some((item) => item.id === createdPhoto.id && item.status === 'pending'));
+  assert.ok((await adminPhotos.json() as { id: number; status: string }[]).some((item) => item.id === createdPhoto.id && item.status === 'accepted'));
   const adminPhotoFile = await request(`/api/partner/holiday/photos/${createdPhoto.id}/file`, adminId);
-  assert.equal(adminPhotoFile.status, 200, 'moderators must be able to inspect a pending photo');
-  const approvePhoto = await request(`/api/partner/holiday/photos/${createdPhoto.id}`, adminId, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'accepted' }) });
-  assert.equal(approvePhoto.status, 200);
+  assert.equal(adminPhotoFile.status, 200, 'organizers can inspect an automatically accepted photo');
+  const photoModerationEndpoint = await request(`/api/partner/holiday/photos/${createdPhoto.id}`, adminId, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'accepted' }) });
+  assert.equal(photoModerationEndpoint.status, 404, 'photo moderation endpoint is removed');
   assert.equal((await request(`/api/holiday/photos/${createdPhoto.id}/file`, guestId)).status, 404, 'even accepted participant photos stay hidden until the final collage');
   const approvedAlbum = await request('/api/holiday/me', guestId);
   assert.equal((await approvedAlbum.json() as { photoTaskSubmissions: { task_id: number; status: string }[] }).photoTaskSubmissions[0]?.status, 'accepted');
-  const rejectPhoto = await request(`/api/partner/holiday/photos/${createdPhoto.id}`, adminId, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'rejected' }) });
-  assert.equal(rejectPhoto.status, 200);
-  const rejectedAlbum = await request('/api/holiday/me', guestId);
-  const remainingSubmissions = (await rejectedAlbum.json() as { photoTaskSubmissions: { task_id: number; status: string }[] }).photoTaskSubmissions;
-  assert.equal(remainingSubmissions.length, 1, 'rejecting one photo must not remove another pending submission');
-  assert.equal(remainingSubmissions[0]?.status, 'pending');
-  assert.equal((await request(`/api/holiday/photos/${createdPhoto.id}/file`, guestId)).status, 404);
+  assert.equal((await request(`/api/holiday/photos/${createdPhoto.id}/file`, guestId)).status, 404, 'uploaded originals stay private until collage day');
   const photoModerationAlert = await request('/api/notifications', adminId);
-  assert.ok((await photoModerationAlert.json() as { notifications: { target: string }[] }).notifications.some((item) => item.target === 'admin-photos'));
+  assert.ok(!(await photoModerationAlert.json() as { notifications: { target: string }[] }).notifications.some((item) => item.target === 'admin-photos'), 'photo upload does not create a moderation notification');
 }
 
 async function errorHandlingScenario() {

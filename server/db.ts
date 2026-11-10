@@ -282,7 +282,7 @@ if (photoSchema && (!photoSchema.sql.includes("'pending'") || /DEFAULT\s+'accept
       UNIQUE(city_id, user_id, task_id, telegram_file_unique_id)
     );
     INSERT INTO photo_submissions(id,city_id,task_id,user_id,telegram_file_id,telegram_file_unique_id,storage_path,mime_type,file_size,width,height,caption,status,created_at)
-      SELECT id,city_id,task_id,user_id,telegram_file_id,telegram_file_unique_id,storage_path,mime_type,file_size,width,height,caption,CASE WHEN status = 'accepted' THEN 'pending' ELSE status END,created_at FROM photo_submissions_legacy;
+      SELECT id,city_id,task_id,user_id,telegram_file_id,telegram_file_unique_id,storage_path,mime_type,file_size,width,height,caption,status,created_at FROM photo_submissions_legacy;
     DROP TABLE photo_submissions_legacy;
     COMMIT;`);
 }
@@ -290,6 +290,8 @@ const photoColumns = db.prepare('PRAGMA table_info(photo_submissions)').all() as
 if (!photoColumns.some((column) => column.name === 'storage_path')) db.exec('ALTER TABLE photo_submissions ADD COLUMN storage_path TEXT');
 if (!photoColumns.some((column) => column.name === 'mime_type')) db.exec('ALTER TABLE photo_submissions ADD COLUMN mime_type TEXT');
 db.exec('CREATE INDEX IF NOT EXISTS photos_city_user ON photo_submissions(city_id, user_id, created_at)');
+// Photos no longer require manual review; release any submissions left in the old pending queue.
+db.prepare("UPDATE photo_submissions SET status = 'accepted' WHERE status = 'pending'").run();
 const collageColumns = db.prepare('PRAGMA table_info(collages)').all() as { name: string }[];
 if (!collageColumns.some((column) => column.name === 'status')) db.exec("ALTER TABLE collages ADD COLUMN status TEXT NOT NULL DEFAULT 'ready'");
 if (!collageColumns.some((column) => column.name === 'error')) db.exec('ALTER TABLE collages ADD COLUMN error TEXT');

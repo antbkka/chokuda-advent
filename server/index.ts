@@ -626,11 +626,10 @@ app.post('/api/holiday/photos', requireUser, asyncHandler(async (req, res) => {
       try { unlinkSync(absolute); } catch { /* best-effort cleanup */ }
       return res.status(409).json({ error: `Лимит фотографий для этого задания: ${photoLimit}.` });
     }
-    const result = db.prepare("INSERT INTO photo_submissions(city_id, task_id, user_id, telegram_file_id, storage_path, mime_type, file_size, width, height, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending') RETURNING id")
+    const result = db.prepare("INSERT INTO photo_submissions(city_id, task_id, user_id, telegram_file_id, storage_path, mime_type, file_size, width, height, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'accepted') RETURNING id")
       .get(cityId, taskId, userId, `miniapp:${randomBytes(8).toString('hex')}`, key, `image/${ext}`, data.length, Number(req.body?.width) || 0, Number(req.body?.height) || 0) as { id: number };
-    createStaffModerationNotification({ cityId, eventKey: `moderate-photo:${result.id}`, type: 'moderation_photo', title: '📸 Новая фотография — нужна модерация', message: 'Участник отправил снимок. Проверьте его перед публикацией в альбоме и итоговом коллаже.', target: 'admin-photos' });
     db.exec('COMMIT');
-    res.status(201).json({ id: result.id, status: 'pending', url: `/api/holiday/photos/${result.id}/file` });
+    res.status(201).json({ id: result.id, status: 'accepted', url: `/api/holiday/photos/${result.id}/file` });
   } catch (error) {
     try { db.exec('ROLLBACK'); } catch { /* transaction already closed */ }
     try { unlinkSync(absolute); } catch { /* cleanup best effort */ }
@@ -699,8 +698,8 @@ app.post('/api/notifications/:id/read', requireNotificationAccess, (req, res) =>
 app.get('/api/holiday/me', requireUser, (req, res) => {
   const userId = res.locals.user.id as number;
   const cityId = req.header('x-advent-city') as string;
-  const photoTaskSubmissions = db.prepare(`SELECT task_id, CASE WHEN SUM(CASE WHEN status = 'accepted' THEN 1 ELSE 0 END) > 0 THEN 'accepted' ELSE 'pending' END AS status, COUNT(*) AS count
-    FROM photo_submissions WHERE user_id = ? AND city_id = ? AND status IN ('pending','accepted') GROUP BY task_id`).all(userId, cityId) as { task_id: number; status: 'pending' | 'accepted'; count: number }[];
+  const photoTaskSubmissions = db.prepare(`SELECT task_id, 'accepted' AS status, COUNT(*) AS count
+    FROM photo_submissions WHERE user_id = ? AND city_id = ? AND status = 'accepted' GROUP BY task_id`).all(userId, cityId) as { task_id: number; status: 'pending' | 'accepted'; count: number }[];
   const preference = db.prepare('SELECT enabled FROM wish_preferences WHERE user_id = ? AND city_id = ?').get(userId, cityId) as { enabled: number } | undefined;
   const wishes = db.prepare('SELECT id, message, status, delivery_status, created_at, delivered_at FROM wishes WHERE author_user_id = ? AND city_id = ? ORDER BY created_at DESC').all(userId, cityId);
   // Do not select or expose author_user_id: received wishes are anonymous to participants.
@@ -837,15 +836,6 @@ app.get('/api/partner/holiday/photos/:id/file', requirePartner, requireOrganizer
   const photo = db.prepare('SELECT storage_path FROM photo_submissions WHERE id = ? AND city_id = ?').get(Number(req.params.id), cityId) as { storage_path?: string | null } | undefined;
   if (!photo?.storage_path) return res.status(404).json({ error: 'Файл не найден.' });
   res.sendFile(safePhotoPath(photo.storage_path));
-});
-
-app.patch('/api/partner/holiday/photos/:id', requirePartner, requireOrganizer, (req, res) => {
-  const cityId = (res.locals.partner as Partner).city_id;
-  const status = String(req.body?.status ?? '');
-  if (!['accepted', 'rejected'].includes(status)) return res.status(400).json({ error: 'Выберите одобрение или отклонение фотографии.' });
-  const result = db.prepare('UPDATE photo_submissions SET status = ? WHERE id = ? AND city_id = ?').run(status, Number(req.params.id), cityId);
-  if (!result.changes) return res.status(404).json({ error: 'Фотография не найдена.' });
-  res.json({ updated: true, status });
 });
 
 app.post('/api/partner/holiday/collages/test-generate', requirePartner, requireOrganizer, (req, res) => {
