@@ -351,7 +351,9 @@ async function holidayModerationScenario() {
   assert.equal(createdPhoto.status, 'pending');
   assert.equal((database.prepare('SELECT status FROM photo_submissions WHERE id = ?').get(createdPhoto.id) as { status: string }).status, 'pending');
   const secondPhotoAttempt = await request('/api/holiday/photos', guestId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ taskId: photoTask.id, dataUrl: tinyPng, width: 1, height: 1 }) });
-  assert.equal(secondPhotoAttempt.status, 409, 'a participant cannot submit a second photo for the same task');
+  assert.equal(secondPhotoAttempt.status, 201, 'the configured limit of two photos must allow a second submission');
+  const thirdPhotoAttempt = await request('/api/holiday/photos', guestId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ taskId: photoTask.id, dataUrl: tinyPng, width: 1, height: 1 }) });
+  assert.equal(thirdPhotoAttempt.status, 409, 'a participant cannot exceed the configured limit of two photos');
   const userAlbum = await request('/api/holiday/me', guestId);
   assert.equal((await userAlbum.json() as { photoTaskSubmissions: { task_id: number; status: string }[] }).photoTaskSubmissions[0]?.status, 'pending', 'participant receives only task completion state, not photo files');
   const hiddenPhotoFile = await request(`/api/holiday/photos/${createdPhoto.id}/file`, guestId);
