@@ -7,6 +7,7 @@ VOLUME_NAME="${VOLUME_NAME:-chokuda_data}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
 TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 ARCHIVE="$BACKUP_DIR/chokuda-$TIMESTAMP.tar.gz"
+TEMP_ARCHIVE="$ARCHIVE.partial"
 WAS_STOPPED=0
 
 mkdir -p "$BACKUP_DIR"
@@ -22,10 +23,16 @@ restart_app() {
     docker compose -f "$PROJECT_DIR/docker-compose.yml" start chokuda >/dev/null
   fi
 }
-trap restart_app EXIT
+cleanup() {
+  rm -f "$TEMP_ARCHIVE"
+  restart_app
+}
+trap cleanup EXIT
 
 cd "$PROJECT_DIR"
 docker volume inspect "$VOLUME_NAME" >/dev/null
+# Pull the helper image before stopping the application to keep downtime short.
+docker image inspect alpine:3.20 >/dev/null 2>&1 || docker pull alpine:3.20
 
 # A clean stop makes SQLite WAL and uploaded files a consistent point-in-time snapshot.
 docker compose stop chokuda
@@ -35,16 +42,27 @@ docker run --rm \
   -v "$VOLUME_NAME:/source:ro" \
   -v "$BACKUP_DIR:/backup" \
   alpine:3.20 \
-  sh -ec "tar -czf '/backup/$(basename "$ARCHIVE")' -C /source ."
+  sh -ec "tar -czf '/backup/$(basename "$TEMP_ARCHIVE")' -C /source ."
 
+# Verify the temporary archive before publishing it under its final name.
+tar -tzf "$TEMP_ARCHIVE" >/dev/null
+mv "$TEMP_ARCHIVE" "$ARCHIVE"
 sha256sum "$ARCHIVE" > "$ARCHIVE.sha256"
 chmod 600 "$ARCHIVE" "$ARCHIVE.sha256"
 
 docker compose start chokuda
 WAS_STOPPED=0
+for attempt in $(seq 1 36); do
+  if curl --fail --silent http://127.0.0.1:8080/api/health >/dev/null; then
+    break
+  fi
+  if [[ "$attempt" -eq 36 ]]; then
+    echo "Backup was created, but CHOKUDA did not become healthy after restart." >&2
+    exit 1
+  fi
+  sleep 5
+done
 
-# Verify archive integrity before declaring success.
-tar -tzf "$ARCHIVE" >/dev/null
 find "$BACKUP_DIR" -maxdepth 1 -type f -name 'chokuda-*.tar.gz' -mtime +"$RETENTION_DAYS" -delete
 find "$BACKUP_DIR" -maxdepth 1 -type f -name 'chokuda-*.tar.gz.sha256' -mtime +"$RETENTION_DAYS" -delete
 
