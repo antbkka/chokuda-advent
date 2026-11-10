@@ -22,6 +22,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate operational scripts
+        run: bash -n scripts/backup.sh
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -75,17 +78,39 @@ jobs:
             cd /opt/chokuda
             git diff --quiet
             git diff --cached --quiet
+            previous_commit="$(git rev-parse HEAD)"
             git fetch origin main
-            git reset --hard origin/main
-            docker compose up -d --build --remove-orphans
+            target_commit="$(git rev-parse origin/main)"
+            git reset --hard "$target_commit"
+
+            rollback() {
+              echo "Deployment health check failed; restoring $previous_commit"
+              git reset --hard "$previous_commit"
+              docker compose up -d --build --remove-orphans
+              for rollback_attempt in $(seq 1 36); do
+                if curl --fail --silent http://127.0.0.1:8080/api/health >/dev/null; then
+                  echo "ROLLBACK_HEALTH_OK"
+                  return 0
+                fi
+                sleep 5
+              done
+              docker compose ps
+              echo "ROLLBACK_FAILED: previous application did not become healthy"
+              return 1
+            }
+
+            if ! docker compose up -d --build --remove-orphans; then
+              rollback || true
+              exit 1
+            fi
             for attempt in $(seq 1 36); do
               if curl --fail --silent http://127.0.0.1:8080/api/health >/dev/null; then
-                echo "DEPLOY_HEALTH_OK"
+                echo "DEPLOY_HEALTH_OK: $target_commit"
                 exit 0
               fi
               sleep 5
             done
             docker compose ps
-            echo "Health check failed"
+            rollback
             exit 1
           '

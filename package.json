@@ -14,7 +14,8 @@
     "preview": "vite preview --host 127.0.0.1",
     "seed:demo": "node scripts/seed-demo.mjs",
     "partner:add": "tsx scripts/create-partner.ts",
-    "dev:telegram": "node scripts/dev-telegram.mjs"
+    "dev:telegram": "node scripts/dev-telegram.mjs",
+    "backup": "bash scripts/backup.sh"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

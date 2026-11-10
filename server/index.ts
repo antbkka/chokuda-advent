@@ -620,10 +620,11 @@ app.post('/api/holiday/photos', requireUser, asyncHandler(async (req, res) => {
   try {
     db.exec('BEGIN IMMEDIATE');
     const existing = db.prepare("SELECT COUNT(*) AS count FROM photo_submissions WHERE city_id = ? AND task_id = ? AND user_id = ? AND status IN ('pending','accepted')").get(cityId, taskId, userId) as { count: number };
-    if (existing.count >= 1) {
+    const photoLimit = Math.max(1, Math.floor(Number(task.max_photos) || 1));
+    if (existing.count >= photoLimit) {
       db.exec('ROLLBACK');
       try { unlinkSync(absolute); } catch { /* best-effort cleanup */ }
-      return res.status(409).json({ error: 'Ты уже отправил фотографию для этого задания. Повторная съёмка недоступна.' });
+      return res.status(409).json({ error: `Лимит фотографий для этого задания: ${photoLimit}.` });
     }
     const result = db.prepare("INSERT INTO photo_submissions(city_id, task_id, user_id, telegram_file_id, storage_path, mime_type, file_size, width, height, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending') RETURNING id")
       .get(cityId, taskId, userId, `miniapp:${randomBytes(8).toString('hex')}`, key, `image/${ext}`, data.length, Number(req.body?.width) || 0, Number(req.body?.height) || 0) as { id: number };

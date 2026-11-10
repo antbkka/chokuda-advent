@@ -384,12 +384,20 @@ export async function generateAndDeliverCollages(now = new Date()) {
       if (!isCollageOpen(cityId, now)) continue;
       const result = createCollagesForCity(cityId);
       generated += result.generated;
+      for (const item of result.errors) {
+        console.error('Collage generation failed.', { cityId, userId: item.userId, reason: item.message });
+      }
       for (const item of pendingCollagesForCity(cityId)) {
         try {
           const response = await sendCollage(cityId, item.userId, item.collageId, false);
           if (response.sent) sent++;
-        } catch {
+        } catch (error) {
           failed++;
+          console.error('Collage PDF delivery failed.', {
+            cityId,
+            collageId: item.collageId,
+            reason: error instanceof Error ? error.message.slice(0, 300) : 'Unknown delivery error',
+          });
         }
       }
     }
@@ -402,8 +410,13 @@ export async function generateAndDeliverCollages(now = new Date()) {
 export function startCollageScheduler() {
   if (process.env.DISABLE_COLLAGE_SCHEDULER === '1') return;
   if (!collageTimer) {
-    void generateAndDeliverCollages();
-    collageTimer = setInterval(() => { void generateAndDeliverCollages(); }, collageIntervalMs);
+    const tick = () => {
+      void generateAndDeliverCollages().catch((error) => {
+        console.error('Collage scheduler tick failed.', error);
+      });
+    };
+    tick();
+    collageTimer = setInterval(tick, collageIntervalMs);
   }
 }
 
