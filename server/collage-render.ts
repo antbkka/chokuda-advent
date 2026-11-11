@@ -15,7 +15,6 @@ const projectRoot = resolve(process.env.PROJECT_ROOT ?? process.cwd());
 const templateRoot = resolve(projectRoot, 'server/templates/collage');
 // On Windows, `convert.exe` is a built-in disk utility, not ImageMagick.
 // ImageMagick's Windows entry point is `magick`; Linux packages expose `convert`.
-const convertPath = process.env.IMAGEMAGICK_CONVERT_PATH ?? process.env.IMAGEMAGICK_CONVERT ?? (process.platform === 'win32' ? 'magick' : 'convert');
 
 function escapeXml(value: string) {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
