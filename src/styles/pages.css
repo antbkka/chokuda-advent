@@ -254,3 +254,5 @@
   .collage-page { width: 100%; }
   .collage-admin-preview .ui-button { width: 100%; }
 }
+
+.list-pagination{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px;margin-top:16px;color:var(--text-secondary);font-size:12px}@media(max-width:767px){.invite-form-grid{grid-template-columns:minmax(0,1fr)}.invite-share-panel{align-items:stretch;flex-direction:column}.invite-share-actions{width:100%}.invite-share-actions .ui-button{flex:1 1 auto}.staff-row{gap:9px}.staff-row>*{min-width:0}.admin-title-row{gap:14px}.admin-title-row>div{min-width:0}.admin-main{min-width:0;overflow:hidden}.moderation-actions .ui-button{flex:1 1 auto}}
