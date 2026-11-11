@@ -869,9 +869,14 @@ app.post('/api/partner/holiday/collages/test-generate', requirePartner, requireO
     const collage = generateCollagePreviewForUser(partner.city_id, userId);
     res.json({ ...collage, message: `Тестовый PDF создан для пользователя ${userId}. Исходные фото сохранены, отправка в Telegram не выполнялась.` });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'UNKNOWN_COLLAGE_ERROR';
+    const reason = error instanceof Error ? error.message : '';
     console.error(`[collage:${partner.city_id}] isolated preview generation failed for user ${userId}`, error);
-    res.status(422).json({ error: `Не удалось создать тестовый PDF: ${message}` });
+    const message = reason === 'NO_ACCEPTED_PHOTOS_FOR_USER'
+      ? 'У участника пока нет фотографий для коллажа.'
+      : reason === 'COLLAGE_GENERATION_BUSY'
+        ? 'Сейчас уже формируется другой коллаж. Попробуйте ещё раз.'
+        : 'Не удалось сформировать коллаж. Проверьте фотографии и попробуйте ещё раз.';
+    res.status(422).json({ error: message });
   }
 
 });
