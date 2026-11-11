@@ -33,10 +33,20 @@ jobs:
           node-version: 22.20.0
           cache: npm
 
-      - name: Verify preinstalled PDF renderer dependencies
+      - name: Install PDF utilities
         run: |
           command -v "$CHROMIUM_PATH"
           "$CHROMIUM_PATH" --version
+          for attempt in 1 2 3; do
+            if sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends poppler-utils; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Could not install poppler-utils after 3 attempts"
+              exit 1
+            fi
+            sleep 10
+          done
           command -v pdfinfo
           command -v pdfunite
           command -v pdftoppm
