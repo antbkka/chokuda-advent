@@ -17,7 +17,6 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
   const location = useLocation();
   const t = useT();
   const language = useUiStore((state) => state.language);
-  const user = useUiStore((state) => state.user);
   const setUser = useUiStore((state) => state.setUser);
   const setOpenedDays = useUiStore((state) => state.setOpenedDays);
   const showToast = useToast();
@@ -136,7 +135,6 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
       </div>}
     </section>
 
-    <div className="calendar-footer"><span>{user?.name ?? t('appName')}</span></div>
   </main><MobileNav cityId={cityId} preview={preview} />
 
     <BottomSheet open={Boolean(selected)} onOpenChange={(open) => { if (!open) { setSelected(null); setQr(null); } }} title={selected?.title ?? t('gift')} description={selected ? `${t('day')} ${String(selected.door).padStart(2, '0')} · ${selected.partner_name ?? cityName}` : undefined}>

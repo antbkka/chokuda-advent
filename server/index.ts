@@ -247,7 +247,7 @@ function requirePartner(req: express.Request, res: express.Response, next: expre
 
 function requireOrganizer(_req: express.Request, res: express.Response, next: express.NextFunction) {
   const partner = res.locals.partner as Partner | undefined;
-  if (!partnerHasAccess(partner) || partner?.role !== 'organizer' || !partner.is_superadmin) return res.status(403).json({ error: 'Недостаточно прав для управления календарём.' });
+  if (!partnerHasAccess(partner) || partner?.role !== 'organizer') return res.status(403).json({ error: 'Недостаточно прав для управления календарём.' });
   return next();
 }
 
@@ -461,10 +461,11 @@ app.post('/api/partner/invitations', requirePartner, requireOrganizer, (req, res
   const name = String(req.body?.name ?? '').trim();
   const role = String(req.body?.role ?? 'partner');
   if (name.length < 2 || name.length > 80) return res.status(400).json({ error: 'Имя должно содержать от 2 до 80 символов.' });
-  if (role !== 'partner') return res.status(400).json({ error: 'Можно приглашать только партнёров. Главные администраторы задаются в .env.' });
+  if (!['partner', 'organizer'].includes(role)) return res.status(400).json({ error: 'Недопустимая роль приглашения.' });
+  if (role === 'organizer' && !admin.is_superadmin) return res.status(403).json({ error: 'Приглашать администраторов может только главный администратор.' });
   const city = db.prepare('SELECT bot_username FROM cities WHERE id = ?').get(admin.city_id) as { bot_username: string | null } | undefined;
   if (!city?.bot_username) return res.status(503).json({ error: 'Не удалось определить username городского бота. Проверьте подключение бота и повторите попытку.' });
-  const invite = createPartnerInvitation({ cityId: admin.city_id, createdBy: admin.id, name, role: 'partner', lifetimeHours: 24 });
+  const invite = createPartnerInvitation({ cityId: admin.city_id, createdBy: admin.id, name, role: role as 'partner' | 'organizer', lifetimeHours: 24 });
   const startPayload = `invite_${invite.token}`;
   const invitationUrl = `https://t.me/${city.bot_username}?start=${startPayload}`;
   res.status(201).json({ invitationUrl, expiresAt: invite.expiresAt, role });
@@ -474,8 +475,8 @@ app.delete('/api/partner/staff/:staffId', requirePartner, requireOrganizer, (req
   const admin = res.locals.partner as Partner;
   const staff = db.prepare('SELECT id, city_id, role, is_superadmin FROM partners WHERE id = ? AND city_id = ? AND active = 1').get(Number(req.params.staffId), admin.city_id) as { id: number; city_id: string; role: string; is_superadmin: number } | undefined;
   if (!staff) return res.status(404).json({ error: 'Сотрудник не найден.' });
-  if (staff.is_superadmin) return res.status(403).json({ error: 'Главные администраторы настраиваются только в конфигурации сервера.' });
-  if (staff.role === 'organizer') return res.status(403).json({ error: 'Главные администраторы настраиваются только в .env.' });
+  if (staff.is_superadmin) return res.status(403).json({ error: 'Главного администратора нельзя удалить.' });
+  if (staff.role === 'organizer' && !admin.is_superadmin) return res.status(403).json({ error: 'Удалять администраторов может только главный администратор.' });
   db.prepare('UPDATE partners SET active = 0 WHERE id = ?').run(staff.id);
   db.prepare('UPDATE offers SET active = 0 WHERE partner_id = ? AND city_id = ?').run(staff.id, admin.city_id);
   db.prepare("DELETE FROM sessions WHERE principal_type = 'partner' AND principal_id = ? AND city_id = ?").run(staff.id, admin.city_id);

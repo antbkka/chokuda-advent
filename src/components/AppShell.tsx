@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { CalendarDays, CircleUserRound, Camera, Mail, Snowflake } from 'lucide-react';
+import { CalendarDays, CircleUserRound, Camera, Mail, Snowflake, Store } from 'lucide-react';
 import { cityLabel, type CityId } from '../lib/api';
 import { useT } from '../lib/i18n';
 import { useUiStore } from '../lib/store';
@@ -53,7 +53,7 @@ export function AppHeader({ cityId, preview = false }: { cityId: CityId; preview
   return <header className="glass-header"><div className="header-inner">
     <Link className="brand-lockup" to={preview ? '/preview/calendar' : `/${cityId}`} aria-label={t('appName')}><span className="brand-mark"><Snowflake size={20} strokeWidth={1.6} /></span><span><strong>{t('appName')}</strong><small>{cityLabel(cityId, useUiStore.getState().language)}</small></span></Link>
     {preview && <Chip tone="accent">{t('previewMode')}</Chip>}
-    {user?.role !== 'organizer' && <div className="header-actions">
+    {user?.role === 'user' && <div className="header-actions">
       <button className="header-account" type="button" onClick={() => navigate(preview ? '/preview/partner' : `/${cityId}/partner`)} aria-label={t('profile')}>
         <Avatar name={user?.name ?? t('profile')} image={user?.photoUrl} size="sm" />
         <span className="header-account__name">{user?.name ?? t('profile')}</span>
@@ -63,7 +63,7 @@ export function AppHeader({ cityId, preview = false }: { cityId: CityId; preview
   <nav className="desktop-top-nav" aria-label="Primary">{[
     { path: preview ? '/preview/calendar' : `/${cityId}`, label: t('calendar'), icon: <CalendarDays size={16} /> },
     { path: preview ? '/preview/admin' : `/${cityId}/admin`, label: t('admin'), icon: <CircleUserRound size={16} /> },
-    { path: preview ? '/preview/partner' : `/${cityId}/partner`, label: t('partner'), icon: <Avatar name={user?.name ?? 'P'} image={user?.photoUrl} size="sm" /> },
+    { path: preview ? '/preview/partner' : `/${cityId}/partner`, label: t('partner'), icon: <Store size={16} /> },
   ].filter((item) => item.label === t('calendar') || (item.label === t('admin') && user?.role === 'organizer') || (item.label === t('partner') && user?.role === 'partner')).map((item) => <Link key={item.path} className={location.pathname === item.path ? 'is-active' : ''} to={item.path}>{item.icon}{item.label}</Link>)}</nav>
   </header>;
 }
@@ -79,7 +79,7 @@ export function MobileNav({ cityId, preview = false }: { cityId: CityId; preview
   const items = isOrganizer
     ? []
     : isPartner
-      ? [{ path: preview ? '/preview/partner' : `/${cityId}/partner`, label: 'Кабинет', icon: <Avatar name={user?.name ?? 'P'} image={user?.photoUrl} size="sm" /> }]
+      ? [{ path: preview ? '/preview/partner' : `/${cityId}/partner`, label: 'Кабинет', icon: <Store /> }]
       : [{ path: preview ? '/preview/calendar' : `/${cityId}`, label: 'Календарь', icon: <CalendarDays /> }, { path: preview ? '/preview/camera' : `/${cityId}/camera`, label: 'Камера', icon: <Camera /> }, { path: preview ? '/preview/holiday' : `/${cityId}/holiday`, label: 'Почта', icon: <Mail /> }, { path: preview ? '/preview/partner' : `/${cityId}/partner`, label: t('profile'), icon: <Avatar name={user?.name ?? 'P'} image={user?.photoUrl} size="sm" /> }];
   return <nav className="glass-bottom-nav" aria-label="Primary">{items.map((item) => <Link key={item.path} className={location.pathname === item.path ? 'is-active' : ''} to={item.path}>{item.icon}<span>{item.label}</span>{!isOrganizer && !isPartner && !preview && item.label === 'Камера' && unreadCounts.camera > 0 && <i className="nav-unread" aria-label={`Новых фотозаданий: ${unreadCounts.camera}`}>{unreadCounts.camera > 9 ? '9+' : unreadCounts.camera}</i>}{!isOrganizer && !isPartner && !preview && item.label === 'Почта' && unreadCounts.mail > 0 && <i className="nav-unread" aria-label={`Новых сообщений: ${unreadCounts.mail}`}>{unreadCounts.mail > 9 ? '9+' : unreadCounts.mail}</i>}</Link>)}</nav>;
 }
