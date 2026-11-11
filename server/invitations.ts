@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { db } from './db.js';
 
-export type InvitationRole = 'partner';
+export type InvitationRole = 'partner' | 'organizer';
 
 export function createPartnerInvitation(input: {
   cityId: string;
@@ -12,7 +12,7 @@ export function createPartnerInvitation(input: {
 }) {
   const name = input.name.trim().slice(0, 80);
   if (name.length < 2) throw new Error('Укажите имя (не короче 2 символов).');
-  if (input.role !== 'partner') throw new Error('Недопустимая роль приглашения.');
+  if (input.role !== 'partner' && input.role !== 'organizer') throw new Error('Недопустимая роль приглашения.');
   const token = randomBytes(24).toString('base64url');
   const tokenHash = createHash('sha256').update(token).digest('hex');
   const lifetimeHours = Math.max(1, Math.min(72, input.lifetimeHours ?? 24));
