@@ -319,3 +319,23 @@ h1, h2, h3 { text-wrap: balance; }
 
 /* Four-item participant navigation must fit the narrowest supported phones. */
 .glass-bottom-nav a { min-width: 0; flex: 1 1 0; padding-inline: 4px; }
+
+
+/* Partner cabinet: keep metric labels readable on narrow Telegram WebViews. */
+.partner-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(10px, 2vw, 16px); align-items: stretch; }
+.partner-metrics > * { min-width: 0; }
+.partner-metrics .metric-card { min-width: 0; min-height: 132px; padding: clamp(12px, 2.5vw, 20px); }
+.partner-metrics .metric-card__top { align-items: flex-start; gap: 8px; }
+.partner-metrics .metric-card__top > span:first-child { line-height: 1.35; overflow-wrap: normal; word-break: normal; }
+.partner-page .partner-section { margin-top: clamp(30px, 5vw, 48px); }
+.partner-page .section-heading { align-items: flex-start; }
+.partner-page .coupon-tools__card { padding: clamp(14px, 3vw, 20px); }
+.partner-page .coupon-tools__form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; }
+@media (max-width: 520px) {
+  .partner-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .partner-metrics .metric-card { min-height: 118px; padding: 11px 9px; }
+  .partner-metrics .metric-card__top { font-size: 11px; }
+  .partner-metrics .metric-card__bottom strong { font-size: clamp(20px, 6vw, 25px); }
+  .partner-page .coupon-tools__form { grid-template-columns: minmax(0, 1fr); }
+  .partner-page .coupon-tools__form .ui-button { width: 100%; }
+}
