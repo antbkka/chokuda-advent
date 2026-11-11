@@ -13,11 +13,6 @@ export type CollageCardInput = {
 
 const projectRoot = resolve(process.env.PROJECT_ROOT ?? process.cwd());
 const templateRoot = resolve(projectRoot, 'server/templates/collage');
-// On Windows, `convert.exe` is a built-in disk utility, not ImageMagick.
-// ImageMagick's Windows entry point is `magick`; Linux packages expose `convert`.
-const convertPath = process.env.IMAGEMAGICK_CONVERT_PATH ?? process.env.IMAGEMAGICK_CONVERT ?? (process.platform === 'win32' ? 'magick' : 'convert');
-const PAGE_WIDTH_PT = 100 * 72 / 25.4;
-const PAGE_HEIGHT_PT = 150 * 72 / 25.4;
 
 
 function escapeXml(value: string) {
@@ -116,7 +111,10 @@ export function renderCollagePdf(cards: CollageCardInput[], outputPath: string) 
     const info = execFileSync('pdfinfo', [outputPath], { encoding: 'utf8', stdio: 'pipe', timeout: 30_000 });
     const pageCount = Number(/^Pages:\s+(\d+)/m.exec(info)?.[1] ?? 0);
     if (pageCount !== cards.length) throw new Error(`COLLAGE_PDF_VALIDATION_FAILED:${pageCount}/${cards.length}`);
-    if (!/Page size:\s+283\.46 x 425\.2 pts/i.test(info)) {
+    const pageSize = /^Page size:\\s+([\\d.]+) x ([\\d.]+) pts/m.exec(info);
+    const widthPt = Number(pageSize?.[1] ?? 0);
+    const heightPt = Number(pageSize?.[2] ?? 0);
+    if (Math.abs(widthPt - (100 * 72 / 25.4)) > 0.1 || Math.abs(heightPt - (150 * 72 / 25.4)) > 0.1) {
       throw new Error('COLLAGE_PDF_PAGE_SIZE_INVALID');
     }
     return { pages: pageCount, bytes: savedPdf.length };
