@@ -159,8 +159,12 @@ export function renderCollagePdf(cards: CollageCardInput[], outputPath: string) 
       return readFileSync(jpgPath);
     });
     const pdf = makePdf(jpegs);
+    const verifiedPages = extractCollagePages(pdf);
+    if (verifiedPages.length !== cards.length) throw new Error(`COLLAGE_PDF_VALIDATION_FAILED:${verifiedPages.length}/${cards.length}`);
     writeFileSync(outputPath, pdf);
-    return { pages: cards.length, bytes: pdf.length };
+    const savedPdf = readFileSync(outputPath);
+    if (!savedPdf.subarray(0, 8).toString('ascii').startsWith('%PDF-1.')) throw new Error('COLLAGE_PDF_FILE_INVALID');
+    return { pages: verifiedPages.length, bytes: savedPdf.length };
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
