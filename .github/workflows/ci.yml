@@ -19,7 +19,26 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CHROMIUM_PATH: /usr/bin/google-chrome
-    timeout-minutes: 8
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGDATABASE: chokuda
+      PGUSER: chokuda
+      PGPASSWORD: ci-only-password
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: chokuda
+          POSTGRES_USER: chokuda
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U chokuda -d chokuda"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -35,6 +54,15 @@ jobs:
 
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
+
+      - name: Validate PostgreSQL schema on PostgreSQL 17
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          psql -v ON_ERROR_STOP=1 -f migrations/postgres/001_initial_schema.sql
+          actual="$(psql -Atqc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'")"
+          test "$actual" = "19"
+          psql -v ON_ERROR_STOP=1 -c "SELECT 'PostgreSQL schema OK: ' || count(*) || ' tables' FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
 
       - name: Build
         run: npm run build
