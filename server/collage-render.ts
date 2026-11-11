@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 
@@ -87,6 +87,7 @@ export function renderCollagePdf(cards: CollageCardInput[], outputPath: string) 
   if (!cards.length) throw new Error('COLLAGE_EMPTY');
   mkdirSync(dirname(outputPath), { recursive: true });
   const temp = resolve(tmpdir(), `chokuda-pdf-${process.pid}-${Date.now()}`);
+  const assembledPath = resolve(dirname(outputPath), `.${process.pid}-${Date.now()}.collage.tmp.pdf`);
   mkdirSync(temp, { recursive: true });
   try {
     const pagePdfs = cards.map((card, index) => {
@@ -103,16 +104,22 @@ export function renderCollagePdf(cards: CollageCardInput[], outputPath: string) 
       }
       return pdfPath;
     });
-    execFileSync('pdfunite', [...pagePdfs, outputPath], {
+    // Assemble and validate in the temporary directory first. Never leave a
+    // truncated/invalid PDF at the final path if pdfunite or validation fails.
+    // Keep the temporary final artifact beside outputPath so rename stays on
+    // the same filesystem (the data volume may not share /tmp's device).
+    execFileSync('pdfunite', [...pagePdfs, assembledPath], {
       stdio: 'pipe', timeout: 120_000, maxBuffer: 16 * 1024 * 1024,
     });
-    const savedPdf = readFileSync(outputPath);
+    const savedPdf = readFileSync(assembledPath);
     if (!savedPdf.subarray(0, 5).toString('ascii').startsWith('%PDF-')) throw new Error('COLLAGE_PDF_FILE_INVALID');
-    const info = execFileSync('pdfinfo', [outputPath], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000 });
+    const info = execFileSync('pdfinfo', [assembledPath], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000 });
     const pages = Number(/^Pages:\s+(\d+)/m.exec(info)?.[1] ?? 0);
     if (pages !== cards.length) throw new Error(`COLLAGE_PDF_VALIDATION_FAILED:${pages}/${cards.length}`);
+    renameSync(assembledPath, outputPath);
     return { pages, bytes: savedPdf.length };
   } finally {
+    rmSync(assembledPath, { force: true });
     rmSync(temp, { recursive: true, force: true });
   }
 }
