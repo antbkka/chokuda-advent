@@ -1,15 +1,15 @@
 # CHOKUDA — городской адвент-календарь
 
-CHOKUDA объединяет Telegram Mini App и два городских бота — Ростов-на-Дону и Краснодар — в одном Node.js-сервисе. Общая SQLite-база хранит данные с изоляцией по `city_id`; пользовательские фото и итоговые коллажи хранятся отдельными файлами в `PHOTO_STORAGE_PATH`, а в базе находятся только метаданные и относительные пути.
+CHOKUDA объединяет Telegram Mini App и два городских бота — Ростов-на-Дону и Краснодар — в одном Node.js-сервисе. Общая база данных хранит данные с изоляцией по `city_id`; пользовательские фото и итоговые коллажи хранятся отдельными файлами в `PHOTO_STORAGE_PATH`, а в базе находятся только метаданные и относительные пути.
 
-Для резервного копирования сохраняйте SQLite-файл и каталог фотографий вместе. В Docker они находятся в постоянном volume `chokuda_data`, который монтируется в `/app/data`. Не удаляйте этот volume при обычном обновлении приложения.
+На текущем этапе приложение продолжает работать на SQLite. Для подготовки миграции Docker Compose уже содержит отдельный PostgreSQL 17 с закрытым внутренним портом и постоянным volume `chokuda_postgres_data`; приложение пока не переключено на него. Не удаляйте ни `chokuda_data`, ни `chokuda_postgres_data` при обновлении.
 
 ## Run locally
 
 Requirements: Node.js 22.20 or newer.
 
 1. Install locked dependencies: `npm ci`
-2. Copy `.env.example` to `.env` and configure the Telegram bot tokens and the four superadmin Telegram IDs.
+2. Copy `.env.example` to `.env` and configure the Telegram bot tokens, the four superadmin Telegram IDs, and a strong random `POSTGRES_PASSWORD` when running the PostgreSQL migration branch.
 3. Start the frontend and API: `npm run dev`
 4. Open `http://127.0.0.1:5173/rostov` or `http://127.0.0.1:5173/krasnodar`.
 
