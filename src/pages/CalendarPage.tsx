@@ -17,7 +17,6 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
   const location = useLocation();
   const t = useT();
   const language = useUiStore((state) => state.language);
-  const user = useUiStore((state) => state.user);
   const setUser = useUiStore((state) => state.setUser);
   const setOpenedDays = useUiStore((state) => state.setOpenedDays);
   const showToast = useToast();
