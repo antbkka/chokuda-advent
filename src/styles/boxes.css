@@ -93,16 +93,3 @@
   .advent-box--opening .advent-box__perforation { opacity: 0; visibility: hidden; }
   .advent-box--opening .advent-box__contents { opacity: 1; transform: none; }
 }
-
-
-/* A restrained paper-fibre texture makes the cardboard gift visibly kraft, not flat brown. */
-.advent-box--cardboard .advent-box__body,
-.advent-box--cardboard .advent-box__flap {
-  background-color: #b98a5a;
-  background-image:
-    repeating-linear-gradient(7deg, transparent 0 3px, rgb(74 48 26 / 10%) 3px 4px, transparent 4px 8px),
-    repeating-linear-gradient(96deg, rgb(255 245 222 / 12%) 0 1px, transparent 1px 5px),
-    linear-gradient(100deg, #9f744b, #c49a68 48%, #a77a50);
-}
-.advent-box--cardboard .advent-box__body { border-color: rgb(74 48 26 / 35%); }
-.advent-box--cardboard .advent-box__flap { border-color: rgb(74 48 26 / 38%); }
