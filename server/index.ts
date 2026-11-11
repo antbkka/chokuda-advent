@@ -9,7 +9,7 @@ import { createSession, db, ensureUser, hashSessionToken } from './db.js';
 import { validateTelegramInitData } from './telegram-auth.js';
 import { parseSuperAdminTelegramIds } from './admin-config.js';
 import { DEFAULT_ANIMATION, DEFAULT_BOX_TYPE, isBoxType, isOpeningAnimation } from './advent-style.js';
-import { deliverApprovedWishes, generateCollagesForCity, isCollageOpen, sendCollage, startCollageScheduler, startNotificationScheduler, startWishDeliveryScheduler, stopTelegramBots, stopWishDeliveryScheduler } from './bots.js';
+import { deliverApprovedWishes, generateCollagePreviewForUser, generateCollagesForCity, isCollageOpen, sendCollage, startCollageScheduler, startNotificationScheduler, startWishDeliveryScheduler, stopTelegramBots, stopWishDeliveryScheduler } from './bots.js';
 import { unlink } from 'node:fs/promises';
 import { createStaffModerationNotification, getUserNotifications, markUserNotificationRead } from './notifications.js';
 import { createPartnerInvitation } from './invitations.js';
