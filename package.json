@@ -14,7 +14,8 @@
     "preview": "vite preview --host 127.0.0.1",
     "partner:add": "tsx scripts/create-partner.ts",
     "dev:telegram": "node scripts/dev-telegram.mjs",
-    "backup": "bash scripts/backup.sh"
+    "backup": "bash scripts/backup.sh",
+    "test:ci": "tsx --test tests/security.test.ts tests/api-access.test.ts tests/box-style.test.ts tests/collage-render-contract.test.ts tests/notifications.test.ts tests/collage-download.test.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -57,4 +58,4 @@
     "typescript": "~5.6.3",
     "vite": "^5.4.11"
   }
-}
+}\n

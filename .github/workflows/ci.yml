@@ -33,22 +33,6 @@ jobs:
           node-version: 22.20.0
           cache: npm
 
-      - name: Install PDF utilities (bounded network wait)
-        run: |
-          command -v "$CHROMIUM_PATH"
-          "$CHROMIUM_PATH" --version
-          sudo timeout 90s apt-get update \
-            -o Acquire::Retries=0 \
-            -o Acquire::http::Timeout=10 \
-            -o Acquire::https::Timeout=10
-          sudo timeout 90s apt-get install -y --no-install-recommends poppler-utils \
-            -o Acquire::Retries=0 \
-            -o Acquire::http::Timeout=10 \
-            -o Acquire::https::Timeout=10
-          command -v pdfinfo
-          command -v pdfunite
-          command -v pdftoppm
-
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
 
@@ -56,7 +40,7 @@ jobs:
         run: npm run build
 
       - name: Test
-        run: npm test
+        run: npm run test:ci
 
       - name: Shutdown regression test
         run: npm run test:shutdown
