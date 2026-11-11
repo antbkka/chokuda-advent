@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowUpRight, Check, Copy, Gift, Percent, ScanLine, Sparkles } from 'lucide-react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { AppHeader, MobileNav } from '../components/AppShell';
 import { Avatar, Button, Card, Chip, EmptyState, Input, MetricCard, SkeletonLoader, useToast } from '../components/ui';
 import { api, type CalendarOffer, type CityId, type UserSession } from '../lib/api';
@@ -55,7 +55,7 @@ export default function PartnerPage({ cityId, preview = false, previewData }: { 
   const copy = async (code: string) => { try { await navigator.clipboard.writeText(code); toast(t('copied'), 'success'); } catch { toast(code, 'info'); } };
   const isUserProfile = !preview && Boolean(session?.user || session?.partner?.role === 'organizer');
   return <div className="app-main"><AppHeader cityId={cityId} preview={preview} /><main className="page-content partner-page">
-    {busy ? <div className="partner-loading"><SkeletonLoader className="partner-avatar-skeleton" /><SkeletonLoader className="partner-title-skeleton" /><SkeletonLoader className="partner-card-skeleton" /></div> : isUserProfile ? <UserProfile cityId={cityId} name={session?.user?.name ?? session?.partner?.name ?? t('profile')} photoUrl={session?.user?.photoUrl ?? session?.partner?.photoUrl} offers={offers} /> : !session?.partner ? <Card><EmptyState icon={<Gift />} title={t('noAccess')} description={error || t('telegramOnly')} action={<Link to={preview ? '/preview/calendar' : `/${cityId}`}><Button>{t('calendar')}</Button></Link>} /></Card> : <>
+    {session?.partner?.role === 'organizer' && !preview ? <Navigate to={`/${cityId}/admin`} replace /> : busy ? <div className="partner-loading"><SkeletonLoader className="partner-avatar-skeleton" /><SkeletonLoader className="partner-title-skeleton" /><SkeletonLoader className="partner-card-skeleton" /></div> : isUserProfile ? <UserProfile cityId={cityId} name={session?.user?.name ?? session?.partner?.name ?? t('profile')} photoUrl={session?.user?.photoUrl ?? session?.partner?.photoUrl} offers={offers} /> : !session?.partner ? <Card><EmptyState icon={<Gift />} title={t('noAccess')} description={error || t('telegramOnly')} action={<Link to={preview ? '/preview/calendar' : `/${cityId}`}><Button>{t('calendar')}</Button></Link>} /></Card> : <>
       {error && <div className="inline-message inline-message--error" role="alert">{error}</div>}
       <motion.section className="partner-hero" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}><Avatar name={name} image={partner?.logo} size="lg" /><div className="partner-hero__copy"><span className="eyebrow">{t('partner')}</span><h1>{name}</h1><p>{partner?.description ?? t('giftsHint')}</p><Chip tone={partner?.status === 'paused' ? 'warning' : 'success'}><span className="status-dot" />{partner?.status === 'paused' ? t('statusPaused') : t('statusActive')}</Chip></div><Sparkles className="partner-hero__spark" aria-hidden="true" /></motion.section>
       <section className="partner-section"><div className="section-heading"><div><span className="eyebrow">{t('myGifts')}</span><h2>{t('myGifts')}</h2><p>{t('giftsHint')}</p></div><Chip tone="accent">{gifts.length}</Chip></div>

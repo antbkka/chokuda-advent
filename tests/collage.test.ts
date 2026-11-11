@@ -30,20 +30,6 @@ function photo(cityId: string, userId: number, taskId: number, name: string) {
 
 const sent: { city: string; chatId: string; extra?: Record<string, unknown> }[] = [];
 function bot(city: string, fail = false) {
-<<<<<<< HEAD
-  const sendMessage = async () => ({ message_id: 1 });
-  const sendPhoto = async (chatId: string, _photo: { source: Buffer; filename?: string } | { url: string }, extra?: Record<string, unknown>) => {
-    if (fail) throw new Error('MOCK_TELEGRAM_FAILURE');
-    sent.push({ city, chatId, extra });
-    return { message_id: sent.length };
-  };
-  const sendDocument = async (chatId: string, _document: { source: Buffer; filename?: string }, extra?: Record<string, unknown>) => {
-    if (fail) throw new Error('MOCK_TELEGRAM_FAILURE');
-    sent.push({ city, chatId, extra });
-    return { message_id: sent.length };
-  };
-  return { telegram: { sendMessage, sendPhoto, sendDocument } };
-=======
   return {
     telegram: {
       sendMessage: async () => ({ message_id: 1 }),
@@ -59,7 +45,7 @@ function bot(city: string, fail = false) {
       },
     },
   };
->>>>>>> d844080e53772ee356e9f52b99a6f0ded12166c4
+
 }
 
 function count(sql: string, ...params: (string | number | null)[]) {

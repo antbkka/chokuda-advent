@@ -9,7 +9,7 @@ import { createSession, db, ensureUser, hashSessionToken } from './db.js';
 import { validateTelegramInitData } from './telegram-auth.js';
 import { parseSuperAdminTelegramIds } from './admin-config.js';
 import { DEFAULT_ANIMATION, DEFAULT_BOX_TYPE, isBoxType, isOpeningAnimation } from './advent-style.js';
-import { deliverApprovedWishes, generateCollagesForCity, isCollageOpen, sendCollage, startCollageScheduler, startNotificationScheduler, startWishDeliveryScheduler, stopTelegramBots, stopWishDeliveryScheduler } from './bots.js';
+import { deliverApprovedWishes, generateCollagePreviewForUser, generateCollagesForCity, isCollageOpen, sendCollage, startCollageScheduler, startNotificationScheduler, startWishDeliveryScheduler, stopTelegramBots, stopWishDeliveryScheduler } from './bots.js';
 import { unlink } from 'node:fs/promises';
 import { createStaffModerationNotification, getUserNotifications, markUserNotificationRead } from './notifications.js';
 import { createPartnerInvitation } from './invitations.js';
@@ -861,15 +861,6 @@ app.get('/api/partner/holiday/photos/:id/file', requirePartner, requireOrganizer
   res.sendFile(safePhotoPath(photo.storage_path));
 });
 
-<<<<<<< HEAD
-app.patch('/api/partner/holiday/photos/:id', requirePartner, requireOrganizer, (req, res) => {
-  const cityId = (res.locals.partner as Partner).city_id;
-  const status = String(req.body?.status ?? '');
-  if (!['accepted', 'rejected'].includes(status)) return res.status(400).json({ error: 'Выберите одобрение или отклонение фотографии.' });
-  const result = db.prepare('UPDATE photo_submissions SET status = ? WHERE id = ? AND city_id = ?').run(status, Number(req.params.id), cityId);
-  if (!result.changes) return res.status(404).json({ error: 'Фотография не найдена.' });
-  res.json({ updated: true, status });
-=======
 app.post('/api/partner/holiday/collages/test-generate', requirePartner, requireOrganizer, (req, res) => {
   const partner = res.locals.partner as Partner;
   const userId = Number(req.body?.userId);
@@ -878,11 +869,16 @@ app.post('/api/partner/holiday/collages/test-generate', requirePartner, requireO
     const collage = generateCollagePreviewForUser(partner.city_id, userId);
     res.json({ ...collage, message: `Тестовый PDF создан для пользователя ${userId}. Исходные фото сохранены, отправка в Telegram не выполнялась.` });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'UNKNOWN_COLLAGE_ERROR';
+    const reason = error instanceof Error ? error.message : '';
     console.error(`[collage:${partner.city_id}] isolated preview generation failed for user ${userId}`, error);
-    res.status(422).json({ error: `Не удалось создать тестовый PDF: ${message}` });
+    const message = reason === 'NO_ACCEPTED_PHOTOS_FOR_USER'
+      ? 'У участника пока нет фотографий для коллажа.'
+      : reason === 'COLLAGE_GENERATION_BUSY'
+        ? 'Сейчас уже формируется другой коллаж. Попробуйте ещё раз.'
+        : 'Не удалось сформировать коллаж. Проверьте фотографии и попробуйте ещё раз.';
+    res.status(422).json({ error: message });
   }
->>>>>>> d844080e53772ee356e9f52b99a6f0ded12166c4
+
 });
 
 app.post('/api/partner/holiday/collages/generate', requirePartner, requireOrganizer, asyncHandler(async (_req, res) => {
