@@ -135,21 +135,36 @@ export function renderCollagePdf(cards: CollageCardInput[], outputPath: string) 
       writeFileSync(svgPath, makeCard(card), 'utf8');
       return svgPath;
     });
-    // One ImageMagick process renders all pages for this participant, avoiding one
-    // process startup per photo (important for large campaigns).
+    // Render the supplied SVG artwork to lossless WebP first. Only after every
+    // page exists do we decode those WebP files for PDF image embedding.
     execFileSync(convertPath, [
       '-background', '#FFF8EE', '-density', '300', ...svgPaths,
       '-resize', '1181x1772!', '-units', 'PixelsPerInch', '-density', '300',
-      '-colorspace', 'sRGB', '-type', 'TrueColor', '-quality', '94', resolve(temp, 'page-%d.jpg'),
+      '-colorspace', 'sRGB', '-type', 'TrueColor', '-define', 'webp:lossless=true',
+      resolve(temp, 'page-%d.webp'),
+    ], { stdio: 'pipe', timeout: 120_000, maxBuffer: 16 * 1024 * 1024 });
+    const webpPaths = cards.map((card, index) => {
+      const webpPath = resolve(temp, `page-${index}.webp`);
+      if (!existsSync(webpPath)) throw new Error(`COLLAGE_CARD_RENDER_FAILED:${card.day}`);
+      return webpPath;
+    });
+    execFileSync(convertPath, [
+      ...webpPaths, '-units', 'PixelsPerInch', '-density', '300',
+      '-colorspace', 'sRGB', '-type', 'TrueColor', '-quality', '100',
+      resolve(temp, 'page-%d.jpg'),
     ], { stdio: 'pipe', timeout: 120_000, maxBuffer: 16 * 1024 * 1024 });
     const jpegs = cards.map((card, index) => {
       const jpgPath = resolve(temp, `page-${index}.jpg`);
-      if (!existsSync(jpgPath)) throw new Error(`COLLAGE_CARD_RENDER_FAILED:${card.day}`);
+      if (!existsSync(jpgPath)) throw new Error(`COLLAGE_CARD_PDF_DECODE_FAILED:${card.day}`);
       return readFileSync(jpgPath);
     });
     const pdf = makePdf(jpegs);
+    const verifiedPages = extractCollagePages(pdf);
+    if (verifiedPages.length !== cards.length) throw new Error(`COLLAGE_PDF_VALIDATION_FAILED:${verifiedPages.length}/${cards.length}`);
     writeFileSync(outputPath, pdf);
-    return { pages: cards.length, bytes: pdf.length };
+    const savedPdf = readFileSync(outputPath);
+    if (!savedPdf.subarray(0, 8).toString('ascii').startsWith('%PDF-1.')) throw new Error('COLLAGE_PDF_FILE_INVALID');
+    return { pages: verifiedPages.length, bytes: savedPdf.length };
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
