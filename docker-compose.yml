@@ -19,7 +19,6 @@ services:
     # No host port is published. Only containers on the Compose network can reach PostgreSQL.
     shm_size: 256mb
 
-services:
   chokuda:
     depends_on:
       postgres:
@@ -30,7 +29,6 @@ services:
     image: chokuda:local
     container_name: chokuda
     restart: unless-stopped
-    # tini as PID 1: forwards SIGTERM to Node and reaps ImageMagick child processes.
     init: true
     env_file:
       - .env
@@ -39,7 +37,11 @@ services:
       API_HOST: 0.0.0.0
       API_PORT: 3001
       DATABASE_PATH: /app/data/advent.sqlite
-      DATABASE_URL: postgresql://${POSTGRES_USER:-chokuda}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-chokuda}
+      PGHOST: postgres
+      PGPORT: 5432
+      PGDATABASE: ${POSTGRES_DB:-chokuda}
+      PGUSER: ${POSTGRES_USER:-chokuda}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env before starting PostgreSQL}
       PHOTO_STORAGE_PATH: /app/data/photos
       UPLOADS_PATH: /app/data/uploads
       WEB_DIST_PATH: /app/dist
