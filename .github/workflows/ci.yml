@@ -18,7 +18,7 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     env:
-      CHROMIUM_PATH: /usr/bin/chromium
+      CHROMIUM_PATH: /usr/bin/google-chrome
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -33,10 +33,13 @@ jobs:
           node-version: 22.20.0
           cache: npm
 
-      - name: Install native image dependencies
+      - name: Verify preinstalled PDF renderer dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends chromium poppler-utils fonts-liberation fonts-noto-core
+          command -v "$CHROMIUM_PATH"
+          "$CHROMIUM_PATH" --version
+          command -v pdfinfo
+          command -v pdfunite
+          command -v pdftoppm
 
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
