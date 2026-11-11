@@ -34,7 +34,7 @@ export async function downloadFileFromMiniApp(url: string, fileName: string): Pr
         window.clearTimeout(fallbackTimer);
         resolve(value);
       };
-      const fallbackTimer = window.setTimeout(() => finish(false), 2000);
+      const fallbackTimer = window.setTimeout(() => finish(false), 8000);
       try {
         webApp.downloadFile!({ url, file_name: fileName }, finish);
       } catch {
