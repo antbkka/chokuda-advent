@@ -19,6 +19,7 @@ const convertPath = process.env.IMAGEMAGICK_CONVERT_PATH ?? process.env.IMAGEMAG
 const PAGE_WIDTH_PT = 100 * 72 / 25.4;
 const PAGE_HEIGHT_PT = 150 * 72 / 25.4;
 
+
 function escapeXml(value: string) {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
 }
@@ -60,111 +61,65 @@ function makeCard(input: CollageCardInput) {
 }
 
 /**
- * Extracts the page JPEGs from a PDF produced by {@link renderCollagePdf}.
- * Each page is a single DCT image XObject, so previews can be shown as plain
- * images in Telegram WebViews that have no built-in PDF viewer.
+ * Rasterizes PDF pages only for Telegram/admin previews. The stored PDF itself
+ * remains vector-based; this JPEG conversion is never used in the final PDF.
  */
 export function extractCollagePages(pdf: Buffer): Buffer[] {
-  const pages: Buffer[] = [];
-  const marker = Buffer.from('/Subtype /Image', 'latin1');
-  let index = 0;
-  while ((index = pdf.indexOf(marker, index)) !== -1) {
-    const dictEnd = pdf.indexOf('>>', index, 'latin1');
-    if (dictEnd === -1) break;
-    const length = /\/Length (\d+)/.exec(pdf.subarray(index, dictEnd).toString('latin1'));
-    const streamStart = pdf.indexOf('stream\n', dictEnd, 'latin1');
-    if (!length || streamStart === -1) break;
-    const start = streamStart + 'stream\n'.length;
-    const end = start + Number(length[1]);
-    if (end > pdf.length || pdf[start] !== 0xff || pdf[start + 1] !== 0xd8) break;
-    pages.push(pdf.subarray(start, end));
-    index = end;
+  const temp = resolve(tmpdir(), `chokuda-preview-${process.pid}-${Date.now()}`);
+  mkdirSync(temp, { recursive: true });
+  try {
+    const inputPath = resolve(temp, 'collage.pdf');
+    const prefix = resolve(temp, 'page');
+    writeFileSync(inputPath, pdf);
+    execFileSync('pdftoppm', ['-jpeg', '-r', '150', '-jpegopt', 'quality=92', inputPath, prefix], {
+      stdio: 'pipe', timeout: 120_000, maxBuffer: 16 * 1024 * 1024,
+    });
+    const pages: Buffer[] = [];
+    for (let index = 1; ; index++) {
+      const pagePath = resolve(temp, `page-${String(index).padStart(2, '0')}.jpg`);
+      if (!existsSync(pagePath)) break;
+      pages.push(readFileSync(pagePath));
+    }
+    return pages;
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
   }
-  return pages;
 }
 
-function makePdf(jpegs: Buffer[]) {
-  const objects: Buffer[] = [];
-  const add = (value: string | Buffer) => { objects.push(Buffer.isBuffer(value) ? value : Buffer.from(value, 'binary')); return objects.length; };
-  const catalogId = add('<< /Type /Catalog /Pages 2 0 R >>');
-  const pageIds: number[] = [];
-  const kids: string[] = [];
-  // Reserve the pages tree before appending page resources.
-  const pagesId = add('');
-  for (const jpeg of jpegs) {
-    const imageId = add(Buffer.concat([
-      Buffer.from(`<< /Type /XObject /Subtype /Image /Width 1181 /Height 1772 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`, 'binary'),
-      jpeg,
-      Buffer.from('\nendstream', 'binary'),
-    ]));
-    const content = Buffer.from(`q ${PAGE_WIDTH_PT.toFixed(4)} 0 0 ${PAGE_HEIGHT_PT.toFixed(4)} 0 0 cm /Im0 Do Q`, 'ascii');
-    const contentId = add(Buffer.concat([
-      Buffer.from(`<< /Length ${content.length} >>\nstream\n`, 'binary'), content, Buffer.from('\nendstream', 'binary'),
-    ]));
-    const pageId = add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${PAGE_WIDTH_PT.toFixed(4)} ${PAGE_HEIGHT_PT.toFixed(4)}] /Resources << /XObject << /Im0 ${imageId} 0 R >> >> /Contents ${contentId} 0 R >>`);
-    pageIds.push(pageId);
-    kids.push(`${pageId} 0 R`);
-  }
-  objects[pagesId - 1] = Buffer.from(`<< /Type /Pages /Count ${pageIds.length} /Kids [${kids.join(' ')}] >>`, 'binary');
-
-  const chunks: Buffer[] = [Buffer.from('%PDF-1.4\n%âãÏÓ\n', 'binary')];
-  const offsets = [0];
-  let length = chunks[0].length;
-  objects.forEach((object, index) => {
-    offsets.push(length);
-    const wrapped = Buffer.concat([Buffer.from(`${index + 1} 0 obj\n`, 'binary'), object, Buffer.from('\nendobj\n', 'binary')]);
-    chunks.push(wrapped);
-    length += wrapped.length;
-  });
-  const xrefOffset = length;
-  const xref = [`xref\n0 ${objects.length + 1}\n`, '0000000000 65535 f \n', ...offsets.slice(1).map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`)].join('');
-  chunks.push(Buffer.from(xref, 'binary'));
-  chunks.push(Buffer.from(`trailer\n<< /Size ${objects.length + 1} /Root ${catalogId} 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`, 'binary'));
-  return Buffer.concat(chunks);
-}
-
-/** Creates a print-ready 300-DPI PDF: one exact 100×150 mm page per approved photo. */
+/** Creates a vector PDF at the exact 100×150 mm size of the approved SVG templates. */
 export function renderCollagePdf(cards: CollageCardInput[], outputPath: string) {
   if (!cards.length) throw new Error('COLLAGE_EMPTY');
   mkdirSync(dirname(outputPath), { recursive: true });
   const temp = resolve(tmpdir(), `chokuda-pdf-${process.pid}-${Date.now()}`);
   mkdirSync(temp, { recursive: true });
   try {
-    const svgPaths = cards.map((card, index) => {
+    const pagePdfs = cards.map((card, index) => {
       const svgPath = resolve(temp, `card-${index + 1}.svg`);
+      const pdfPath = resolve(temp, `page-${index + 1}.pdf`);
       writeFileSync(svgPath, makeCard(card), 'utf8');
-      return svgPath;
+      // librsvg renders SVG text and artwork as vector paths and embeds the
+      // original photo at its native resolution, avoiding the old WebP→JPEG
+      // double conversion and the resulting quality loss.
+      execFileSync('rsvg-convert', ['--format=pdf', '--output', pdfPath, svgPath], {
+        stdio: 'pipe', timeout: 120_000, maxBuffer: 16 * 1024 * 1024,
+      });
+      if (!existsSync(pdfPath) || readFileSync(pdfPath).subarray(0, 5).toString('ascii') !== '%PDF-') {
+        throw new Error(`COLLAGE_CARD_RENDER_FAILED:${card.day}`);
+      }
+      return pdfPath;
     });
-    // Render the supplied SVG artwork to lossless WebP first. Only after every
-    // page exists do we decode those WebP files for PDF image embedding.
-    execFileSync(convertPath, [
-      '-background', '#FFF8EE', '-density', '300', ...svgPaths,
-      '-resize', '1181x1772!', '-units', 'PixelsPerInch', '-density', '300',
-      '-colorspace', 'sRGB', '-type', 'TrueColor', '-define', 'webp:lossless=true',
-      resolve(temp, 'page-%d.webp'),
-    ], { stdio: 'pipe', timeout: 120_000, maxBuffer: 16 * 1024 * 1024 });
-    const webpPaths = cards.map((card, index) => {
-      const webpPath = resolve(temp, `page-${index}.webp`);
-      if (!existsSync(webpPath)) throw new Error(`COLLAGE_CARD_RENDER_FAILED:${card.day}`);
-      return webpPath;
+    execFileSync('pdfunite', [...pagePdfs, outputPath], {
+      stdio: 'pipe', timeout: 120_000, maxBuffer: 16 * 1024 * 1024,
     });
-    execFileSync(convertPath, [
-      ...webpPaths, '-units', 'PixelsPerInch', '-density', '300',
-      '-colorspace', 'sRGB', '-type', 'TrueColor', '-quality', '100',
-      resolve(temp, 'page-%d.jpg'),
-    ], { stdio: 'pipe', timeout: 120_000, maxBuffer: 16 * 1024 * 1024 });
-    const jpegs = cards.map((card, index) => {
-      const jpgPath = resolve(temp, `page-${index}.jpg`);
-      if (!existsSync(jpgPath)) throw new Error(`COLLAGE_CARD_PDF_DECODE_FAILED:${card.day}`);
-      return readFileSync(jpgPath);
-    });
-    const pdf = makePdf(jpegs);
-    const verifiedPages = extractCollagePages(pdf);
-    if (verifiedPages.length !== cards.length) throw new Error(`COLLAGE_PDF_VALIDATION_FAILED:${verifiedPages.length}/${cards.length}`);
-    writeFileSync(outputPath, pdf);
     const savedPdf = readFileSync(outputPath);
-    if (!savedPdf.subarray(0, 8).toString('ascii').startsWith('%PDF-1.')) throw new Error('COLLAGE_PDF_FILE_INVALID');
-    return { pages: verifiedPages.length, bytes: savedPdf.length };
+    if (savedPdf.subarray(0, 5).toString('ascii') !== '%PDF-') throw new Error('COLLAGE_PDF_FILE_INVALID');
+    const info = execFileSync('pdfinfo', [outputPath], { encoding: 'utf8', stdio: 'pipe', timeout: 30_000 });
+    const pageCount = Number(/^Pages:\s+(\d+)/m.exec(info)?.[1] ?? 0);
+    if (pageCount !== cards.length) throw new Error(`COLLAGE_PDF_VALIDATION_FAILED:${pageCount}/${cards.length}`);
+    if (!/Page size:\s+283\.46 x 425\.2 pts/i.test(info)) {
+      throw new Error('COLLAGE_PDF_PAGE_SIZE_INVALID');
+    }
+    return { pages: pageCount, bytes: savedPdf.length };
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
