@@ -300,7 +300,7 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
       <div className="collage-viewer__panel" onClick={(event) => event.stopPropagation()}>
         <div className="collage-viewer__top"><strong>Твой декабрь в кадре</strong><button type="button" onClick={() => setCollagePreview(null)} aria-label="Закрыть коллаж"><X size={20} /></button></div>
         <div className="collage-viewer__image"><CollagePages url={collagePreview.previewUrl} pageCount={collagePreview.pageCount} title="Твой декабрь в кадре" /></div>
-        <div className="collage-viewer__bottom"><Button onClick={async () => { try { const link = await downloadFileFromMiniApp(collagePreview.previewUrl, 'CHOKUDA-december-collage.pdf'); } catch (error) { toast(errorText(error, 'Не удалось скачать PDF. Попробуйте ещё раз.'), 'error'); } }}>Скачать PDF</Button></div>
+        <div className="collage-viewer__bottom"><Button onClick={async () => { try { await downloadFileFromMiniApp(collagePreview.previewUrl, 'CHOKUDA-december-collage.pdf'); } catch (error) { toast(errorText(error, 'Не удалось скачать PDF. Попробуйте ещё раз.'), 'error'); } }}>Скачать PDF</Button></div>
       </div>
     </div>, document.body)}
     {cameraOpen && createPortal(<div className={`camera-overlay ${openPreview ? 'camera-overlay--preview' : ''}`} role="dialog" aria-modal="true" aria-label="Камера CHOKUDA">
