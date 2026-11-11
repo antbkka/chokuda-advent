@@ -970,6 +970,33 @@ app.post('/api/partner/holiday/collages/:id/send', requirePartner, requireOrgani
   }
 }));
 
+const pendingAdminExports = new Map<string, { data: Buffer; expiresAt: number }>();
+
+app.post('/api/partner/export', requirePartner, requireOrganizer, (req, res) => {
+  const payload = req.body?.payload;
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return res.status(400).json({ error: 'Некорректные данные экспорта.' });
+  let data: Buffer;
+  try { data = Buffer.from(JSON.stringify(payload, null, 2), 'utf8'); }
+  catch { return res.status(400).json({ error: 'Не удалось подготовить данные экспорта.' }); }
+  if (!data.length || data.length > 8 * 1024 * 1024) return res.status(413).json({ error: 'Экспорт превышает допустимый размер 8 МБ.' });
+  const token = randomBytes(32).toString('hex');
+  const expiresAt = Date.now() + 5 * 60 * 1000;
+  pendingAdminExports.set(token, { data, expiresAt });
+  for (const [key, value] of pendingAdminExports) if (value.expiresAt <= Date.now()) pendingAdminExports.delete(key);
+  res.status(201).json({ url: `/api/partner/export/${token}` });
+});
+
+app.get('/api/partner/export/:token', (req, res) => {
+  const token = req.params.token;
+  if (!/^[a-f0-9]{64}$/.test(token)) return res.status(404).end();
+  const entry = pendingAdminExports.get(token);
+  pendingAdminExports.delete(token);
+  if (!entry || entry.expiresAt <= Date.now()) return res.status(404).json({ error: 'Ссылка на экспорт истекла. Создайте файл заново.' });
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.setHeader('Content-Disposition', 'attachment; filename="chokuda-export.json"');
+  res.type('application/json').send(entry.data);
+});
+
 app.get('/api/partner/holiday/tasks', requirePartner, requireOrganizer, (req, res) => {
   res.json(db.prepare('SELECT * FROM advent_tasks WHERE city_id = ? ORDER BY door').all((res.locals.partner as Partner).city_id));
 });
