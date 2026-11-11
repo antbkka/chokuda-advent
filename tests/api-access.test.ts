@@ -395,8 +395,12 @@ async function crossCityIsolationScenario() {
   assert.ok(rostovVisibleStaff.some((member) => member.telegram_id === String(partnerId) && member.role === 'partner' && !member.isSuperadmin), 'Rostov partner remains visible as regular staff');
   assert.ok(rostovVisibleStaff.filter((member) => [String(adminId), String(rostovOrganizerId)].includes(member.telegram_id)).every((member) => member.role === 'organizer' && member.isSuperadmin), 'Rostov superadmins retain organizer access');
 
-  const attemptAdminInvite = await cityRequest('rostov', '/api/partner/invitations', rostovOrganizerId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Forbidden admin invite', role: 'organizer' }) });
-  assert.equal(attemptAdminInvite.status, 400, 'administrator invitations are disabled');
+  database.prepare("INSERT INTO partners(city_id, name, username, password_hash, telegram_id, is_superadmin, role) VALUES ('rostov', 'Limited organizer', 'limited-organizer', 'telegram-only', '60010', 0, 'organizer')").run();
+  const forbiddenAdminInvite = await cityRequest('rostov', '/api/partner/invitations', 60010, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Forbidden admin invite', role: 'organizer' }) });
+  assert.equal(forbiddenAdminInvite.status, 403, 'regular city organizers cannot invite administrators');
+  const allowedAdminInvite = await cityRequest('rostov', '/api/partner/invitations', rostovOrganizerId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Invited administrator', role: 'organizer' }) });
+  assert.equal(allowedAdminInvite.status, 201, 'superadmins can create administrator invitations');
+  assert.equal((await allowedAdminInvite.json() as { role: string }).role, 'organizer');
   const krasPartner = database.prepare('SELECT id FROM partners WHERE telegram_id = ? AND city_id = ?').get(String(krasPartnerId), 'krasnodar') as { id: number };
   const krasOffer = database.prepare("INSERT INTO offers(city_id, door, title, description, opens_at, partner_id) VALUES ('krasnodar', 1, 'Krasnodar offer', 'Krasnodar only', '2020-12-01T00:00:00.000Z', ?) RETURNING id").get(krasPartner.id) as { id: number };
   database.prepare("INSERT INTO coupons(public_id, secret_hash, offer_id, user_id) VALUES ('kras-coupon', 'kras-secret', ?, (SELECT id FROM users WHERE telegram_id = ?))").run(krasOffer.id, `krasnodar:${krasUserId}`);
