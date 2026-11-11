@@ -11,7 +11,7 @@ test('collage renderer uses Chromium and validates merged PDF pages', () => {
   assert.ok(renderer.includes('--print-to-pdf='));
   assert.ok(renderer.includes('pdfinfo'));
   assert.ok(renderer.includes('pdfunite'));
-  assert.ok(renderer.includes('pdftoppm'));
+  assert.match(renderer, /execFileSync\\('pdftoppm'/);
   assert.ok(renderer.includes(String.raw`const pages = Number(/^Pages:\s+(\d+)/m`));
   assert.match(dockerfile, /chromium poppler-utils/);
 });
