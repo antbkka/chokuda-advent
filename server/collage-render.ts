@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 
@@ -60,27 +60,29 @@ function makeCard(input: CollageCardInput) {
 }
 
 /**
- * Extracts the page JPEGs from a PDF produced by {@link renderCollagePdf}.
- * Each page is a single DCT image XObject, so previews can be shown as plain
- * images in Telegram WebViews that have no built-in PDF viewer.
+ * Rasterizes PDF pages only for Telegram/admin previews. The delivered PDF remains
+ * vector-based; this JPEG conversion is never fed back into the print artifact.
  */
 export function extractCollagePages(pdf: Buffer): Buffer[] {
-  const pages: Buffer[] = [];
-  const marker = Buffer.from('/Subtype /Image', 'latin1');
-  let index = 0;
-  while ((index = pdf.indexOf(marker, index)) !== -1) {
-    const dictEnd = pdf.indexOf('>>', index, 'latin1');
-    if (dictEnd === -1) break;
-    const length = /\/Length (\d+)/.exec(pdf.subarray(index, dictEnd).toString('latin1'));
-    const streamStart = pdf.indexOf('stream\n', dictEnd, 'latin1');
-    if (!length || streamStart === -1) break;
-    const start = streamStart + 'stream\n'.length;
-    const end = start + Number(length[1]);
-    if (end > pdf.length || pdf[start] !== 0xff || pdf[start + 1] !== 0xd8) break;
-    pages.push(pdf.subarray(start, end));
-    index = end;
+  const temp = mkdtempSync(resolve(tmpdir(), 'chokuda-preview-'));
+  try {
+    const pdfPath = resolve(temp, 'collage.pdf');
+    const prefix = resolve(temp, 'page');
+    writeFileSync(pdfPath, pdf);
+    const info = execFileSync('pdfinfo', [pdfPath], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000 });
+    const pageCount = Number(/^Pages:\s+(\d+)/m.exec(info)?.[1] ?? 0);
+    if (!Number.isSafeInteger(pageCount) || pageCount < 1) throw new Error('COLLAGE_PDF_PAGE_COUNT_INVALID');
+    execFileSync('pdftoppm', ['-jpeg', '-r', '150', '-jpegopt', 'quality=94', '-f', '1', '-l', String(pageCount), pdfPath, prefix], {
+      stdio: 'pipe', timeout: 120_000, maxBuffer: 16 * 1024 * 1024,
+    });
+    return Array.from({ length: pageCount }, (_, index) => {
+      const pagePath = resolve(temp, `page-${index + 1}.jpg`);
+      if (!existsSync(pagePath)) throw new Error(`COLLAGE_PREVIEW_RENDER_FAILED:${index + 1}`);
+      return readFileSync(pagePath);
+    });
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
   }
-  return pages;
 }
 
 function makePdf(jpegs: Buffer[]) {
@@ -123,48 +125,36 @@ function makePdf(jpegs: Buffer[]) {
   return Buffer.concat(chunks);
 }
 
-/** Creates a print-ready 300-DPI PDF: one exact 100×150 mm page per approved photo. */
+/** Creates a print-ready vector PDF: SVG text/artwork stay vector; source photos stay embedded at original resolution. */
 export function renderCollagePdf(cards: CollageCardInput[], outputPath: string) {
   if (!cards.length) throw new Error('COLLAGE_EMPTY');
   mkdirSync(dirname(outputPath), { recursive: true });
   const temp = resolve(tmpdir(), `chokuda-pdf-${process.pid}-${Date.now()}`);
   mkdirSync(temp, { recursive: true });
   try {
-    const svgPaths = cards.map((card, index) => {
+    const pagePdfs = cards.map((card, index) => {
       const svgPath = resolve(temp, `card-${index + 1}.svg`);
+      const pdfPath = resolve(temp, `page-${index + 1}.pdf`);
       writeFileSync(svgPath, makeCard(card), 'utf8');
-      return svgPath;
+      // librsvg/Cairo converts SVG primitives and text to PDF vectors while
+      // preserving the embedded original photo as an image XObject.
+      execFileSync('rsvg-convert', ['--format=pdf', '--output', pdfPath, svgPath], {
+        stdio: 'pipe', timeout: 120_000, maxBuffer: 16 * 1024 * 1024,
+      });
+      if (!existsSync(pdfPath) || readFileSync(pdfPath).subarray(0, 5).toString('ascii') !== '%PDF-') {
+        throw new Error(`COLLAGE_VECTOR_PAGE_FAILED:${card.day}`);
+      }
+      return pdfPath;
     });
-    // Render the supplied SVG artwork to lossless WebP first. Only after every
-    // page exists do we decode those WebP files for PDF image embedding.
-    execFileSync(convertPath, [
-      '-background', '#FFF8EE', '-density', '300', ...svgPaths,
-      '-resize', '1181x1772!', '-units', 'PixelsPerInch', '-density', '300',
-      '-colorspace', 'sRGB', '-type', 'TrueColor', '-define', 'webp:lossless=true',
-      resolve(temp, 'page-%d.webp'),
-    ], { stdio: 'pipe', timeout: 120_000, maxBuffer: 16 * 1024 * 1024 });
-    const webpPaths = cards.map((card, index) => {
-      const webpPath = resolve(temp, `page-${index}.webp`);
-      if (!existsSync(webpPath)) throw new Error(`COLLAGE_CARD_RENDER_FAILED:${card.day}`);
-      return webpPath;
+    execFileSync('pdfunite', [...pagePdfs, outputPath], {
+      stdio: 'pipe', timeout: 120_000, maxBuffer: 16 * 1024 * 1024,
     });
-    execFileSync(convertPath, [
-      ...webpPaths, '-units', 'PixelsPerInch', '-density', '300',
-      '-colorspace', 'sRGB', '-type', 'TrueColor', '-quality', '100',
-      resolve(temp, 'page-%d.jpg'),
-    ], { stdio: 'pipe', timeout: 120_000, maxBuffer: 16 * 1024 * 1024 });
-    const jpegs = cards.map((card, index) => {
-      const jpgPath = resolve(temp, `page-${index}.jpg`);
-      if (!existsSync(jpgPath)) throw new Error(`COLLAGE_CARD_PDF_DECODE_FAILED:${card.day}`);
-      return readFileSync(jpgPath);
-    });
-    const pdf = makePdf(jpegs);
-    const verifiedPages = extractCollagePages(pdf);
-    if (verifiedPages.length !== cards.length) throw new Error(`COLLAGE_PDF_VALIDATION_FAILED:${verifiedPages.length}/${cards.length}`);
-    writeFileSync(outputPath, pdf);
     const savedPdf = readFileSync(outputPath);
-    if (!savedPdf.subarray(0, 8).toString('ascii').startsWith('%PDF-1.')) throw new Error('COLLAGE_PDF_FILE_INVALID');
-    return { pages: verifiedPages.length, bytes: savedPdf.length };
+    if (!savedPdf.subarray(0, 5).toString('ascii').startsWith('%PDF-')) throw new Error('COLLAGE_PDF_FILE_INVALID');
+    const info = execFileSync('pdfinfo', [outputPath], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000 });
+    const pages = Number(/^Pages:\s+(\d+)/m.exec(info)?.[1] ?? 0);
+    if (pages !== cards.length) throw new Error(`COLLAGE_PDF_VALIDATION_FAILED:${pages}/${cards.length}`);
+    return { pages, bytes: savedPdf.length };
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
