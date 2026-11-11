@@ -270,11 +270,7 @@ function createCollagesForCity(cityId: string, onlyUserId?: number, cleanupOrigi
       db.prepare("UPDATE collages SET storage_path = ?, status = 'ready', error = NULL, sent_at = NULL, is_preview = ? WHERE id = ?").run(relativePath, isPreview, current.id);
       collageId = current.id;
     } else {
-<<<<<<< HEAD
-      const inserted = db.prepare(`INSERT OR IGNORE INTO collages(city_id,user_id,storage_path,source_hash,status${cleanupOriginals ? '' : ',sent_at'}) VALUES(?,?,?,?,'ready'${cleanupOriginals ? '' : ',CURRENT_TIMESTAMP'})`).run(cityId, user.user_id, relativePath, sourceHash);
-=======
-      const inserted = db.prepare("INSERT OR IGNORE INTO collages(city_id,user_id,storage_path,source_hash,status,is_preview) VALUES(?,?,?,?,'ready',?)").run(cityId, user.user_id, relativePath, sourceHash, isPreview);
->>>>>>> d844080e53772ee356e9f52b99a6f0ded12166c4
+      const inserted = db.prepare(`INSERT OR IGNORE INTO collages(city_id,user_id,storage_path,source_hash,status,is_preview${cleanupOriginals ? '' : ',sent_at'}) VALUES(?,?,?,?,'ready',?${cleanupOriginals ? '' : ',CURRENT_TIMESTAMP'})`).run(cityId, user.user_id, relativePath, sourceHash, isPreview);
       const saved = db.prepare('SELECT id FROM collages WHERE city_id = ? AND user_id = ? AND source_hash = ?').get(cityId, user.user_id, sourceHash) as { id: number };
       collageId = saved.id;
       if (Number(inserted.changes) > 0) generated++;
