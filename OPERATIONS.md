@@ -24,6 +24,20 @@ docker compose logs --tail=100 postgres
 
 The PostgreSQL volume is independent from `chokuda_data`. Never delete either volume during the migration.
 
+## PostgreSQL schema baseline
+
+The initial PostgreSQL schema is versioned at `migrations/postgres/001_initial_schema.sql`. It covers the 19 current application tables and the columns introduced by the historical SQLite migrations. The migration is designed to be re-runnable with `IF NOT EXISTS` guards and seeds only the two city reference rows.
+
+CI starts a disposable PostgreSQL 17 service, applies this SQL with `ON_ERROR_STOP`, and checks that all 19 public tables exist. This validates the DDL against PostgreSQL itself; it does not mean the application has been switched to PostgreSQL.
+
+For a disposable rehearsal database only:
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/postgres/001_initial_schema.sql
+```
+
+Do not apply this to the production database yet. The runtime still issues SQLite-specific SQL and expects synchronous `DatabaseSync` behavior.
+
 ## Cutover requirements
 
 Do not switch production until all of the following are true:
