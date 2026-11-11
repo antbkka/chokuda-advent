@@ -27,7 +27,7 @@ function mimeFor(filePath: string) {
 }
 
 function replaceText(svg: string, id: string, text: string) {
-  const pattern = new RegExp(`(<text\\b(?=[^>]*\\bid=["']${id}["'])[^>]*>)[\\s\\S]*?(<\\/text>)`, 'i');
+  const pattern = new RegExp(`(<text\\b(?=[^>]*\\bid=["']${id}["'])[^>]*>)[\s\\S]*?(<\\/text>)`, 'i');
   if (!pattern.test(svg)) throw new Error(`COLLAGE_TEMPLATE_FIELD_MISSING:${id}`);
   return svg.replace(pattern, (_match, openTag, closeTag) => `${openTag}${escapeXml(text)}${closeTag}`);
 }
@@ -70,8 +70,8 @@ export function extractCollagePages(pdf: Buffer): Buffer[] {
       stdio: 'pipe', timeout: 120_000, maxBuffer: 16 * 1024 * 1024,
     });
     return readdirSync(temp)
-      .filter((name) => /^page-\\d+\\.jpg$/.test(name))
-      .sort((a, b) => Number(a.match(/\\d+/)?.[0]) - Number(b.match(/\\d+/)?.[0]))
+      .filter((name) => /^page-\d+\.jpg$/.test(name))
+      .sort((a, b) => Number(a.match(/\d+/)?.[0]) - Number(b.match(/\d+/)?.[0]))
       .map((name) => readFileSync(resolve(temp, name)));
   } finally {
     rmSync(temp, { recursive: true, force: true });
@@ -108,7 +108,7 @@ export function renderCollagePdf(cards: CollageCardInput[], outputPath: string) 
     const info = execFileSync('pdfinfo', [outputPath], { encoding: 'utf8', stdio: 'pipe', timeout: 30_000 });
     const pageCount = Number(/^Pages:\s+(\d+)/m.exec(info)?.[1] ?? 0);
     if (pageCount !== cards.length) throw new Error(`COLLAGE_PDF_VALIDATION_FAILED:${pageCount}/${cards.length}`);
-    const pageSize = /^Page size:\\s+([\\d.]+) x ([\\d.]+) pts/m.exec(info);
+    const pageSize = /^Page size:\s+([\d.]+) x ([\d.]+) pts/m.exec(info);
     const widthPt = Number(pageSize?.[1] ?? 0);
     const heightPt = Number(pageSize?.[2] ?? 0);
     if (Math.abs(widthPt - (100 * 72 / 25.4)) > 0.1 || Math.abs(heightPt - (150 * 72 / 25.4)) > 0.1) {
