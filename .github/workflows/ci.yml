@@ -18,7 +18,7 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     env:
-      CHROMIUM_PATH: /usr/bin/google-chrome
+      CHROMIUM_PATH: /usr/bin/chromium
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -36,7 +36,7 @@ jobs:
       - name: Install native image dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends imagemagick librsvg2-bin poppler-utils fonts-liberation fonts-noto-core
+          sudo apt-get install -y --no-install-recommends chromium poppler-utils fonts-liberation fonts-noto-core
 
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
