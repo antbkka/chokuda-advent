@@ -78,6 +78,7 @@ export function extractCollagePages(pdf: Buffer): Buffer[] {
       return readFileSync(pagePath);
     });
   } finally {
+    rmSync(assembledPath, { force: true });
     rmSync(temp, { recursive: true, force: true });
   }
 }
@@ -87,6 +88,7 @@ export function renderCollagePdf(cards: CollageCardInput[], outputPath: string) 
   if (!cards.length) throw new Error('COLLAGE_EMPTY');
   mkdirSync(dirname(outputPath), { recursive: true });
   const temp = resolve(tmpdir(), `chokuda-pdf-${process.pid}-${Date.now()}`);
+  const assembledPath = resolve(dirname(outputPath), `.${process.pid}-${Date.now()}.collage.tmp.pdf`);
   mkdirSync(temp, { recursive: true });
   try {
     const pagePdfs = cards.map((card, index) => {
@@ -105,7 +107,8 @@ export function renderCollagePdf(cards: CollageCardInput[], outputPath: string) 
     });
     // Assemble and validate in the temporary directory first. Never leave a
     // truncated/invalid PDF at the final path if pdfunite or validation fails.
-    const assembledPath = resolve(temp, 'collage-assembled.pdf');
+    // Keep the temporary final artifact beside outputPath so rename stays on
+    // the same filesystem (the data volume may not share /tmp's device).
     execFileSync('pdfunite', [...pagePdfs, assembledPath], {
       stdio: 'pipe', timeout: 120_000, maxBuffer: 16 * 1024 * 1024,
     });
