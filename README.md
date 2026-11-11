@@ -13,17 +13,9 @@ Requirements: Node.js 22.20 or newer.
 3. Start the frontend and API: `npm run dev`
 4. Open `http://127.0.0.1:5173/rostov` or `http://127.0.0.1:5173/krasnodar`.
 
-The screens require Telegram `initData` for real user and staff access. Participant photos are captured in the Mini App camera (Telegram chat-photo upload is intentionally not a second upload path). Photo upload supports up to 10 MB; the API and reverse proxy request-body limits are sized for base64 JSON transport. For a visual walkthrough without Telegram, open the development-only preview routes:
-
-- `/preview/calendar`
-- `/preview/admin`
-- `/preview/partner`
-
-Preview fixtures (24 offers, 3 partners and 20 users) are served only by the frontend development build. They are not written to SQLite and are not included in production routes. Use `/preview/calendar`, `/preview/admin` and `/preview/partner` for the clearly labelled visual walkthrough; no real Telegram IDs or tokens are used.
+The screens require Telegram `initData` for real user and staff access. Participant photos are captured in the Mini App camera (Telegram chat-photo upload is intentionally not a second upload path). Photo upload supports up to 10 MB; the API and reverse proxy request-body limits are sized for base64 JSON transport.
 
 To test inside Telegram without purchasing a domain, run `npm run dev`. It starts/reuses the local API and Vite app, then exposes Vite through a temporary HTTPS tunnel and prints the city links. Keep that terminal open while testing. `npm run dev:telegram` is an equivalent explicit command. See `.env.example` for city bot tokens and required IDs. Do not share a temporary tunnel address or use real coupon data while it is active.
-
-For an opt-in local SQLite dataset, run `npm run seed:demo`. The command sets `DEMO_SEED=1`, creates only `demo:*` users and `demo_` partners, and never runs during API startup. Use it only with a disposable local database; it does not delete existing records.
 
 ## Docker (local and VPS preparation)
 
@@ -77,18 +69,11 @@ Headings use local Unbounded variable fonts; interface text uses local Manrope v
 
 Theme follows Telegram Mini Apps `colorScheme` and updates on Telegram's `themeChanged` event; regular browsers use `prefers-color-scheme` as a fallback. The seasonal switch controls snowfall; motion and snow honor `prefers-reduced-motion`.
 
-## UI preview placeholders
-
-Capture the preview routes at mobile and desktop widths when adding product screenshots:
-
-- Calendar — `/preview/calendar`
-- Admin — `/preview/admin`
-- Partner — `/preview/partner`
-
 ## Useful commands
 
 - `npm run build` — TypeScript checks and optimized production build
-- `npm run seed:demo` — explicitly seed disposable local SQLite with demo users, partners, offers and coupons
+- `npm test` — API, security, collage and notification tests
+- `npm run partner:add` — create a partner account from the CLI
 - `npm run preview` — serve the production frontend locally
 - `npm run dev` — API, Vite and temporary HTTPS tunnel for Telegram testing
 - `npm run dev:telegram` — same tunnel workflow explicitly

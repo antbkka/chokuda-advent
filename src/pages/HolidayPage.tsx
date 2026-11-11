@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import { Camera, Image as ImageIcon, Mail, RefreshCw, X, Sparkles, Send, Clock3 } from 'lucide-react';
 import { AppHeader, MobileNav } from '../components/AppShell';
-import { api, type CityId } from '../lib/api';
+import { api, errorText, type CityId } from '../lib/api';
+import { CollagePages } from '../components/CollagePages';
 import { downloadFileFromMiniApp, isTelegramWebApp } from '../lib/telegram';
 import { selectPrimaryRearCamera } from '../lib/camera';
 import { useUiStore } from '../lib/store';
@@ -35,7 +36,7 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
   const [cameraError, setCameraError] = useState('');
   const [cameraReady, setCameraReady] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [collagePreview, setCollagePreview] = useState<{ previewUrl: string } | null>(null);
+  const [collagePreview, setCollagePreview] = useState<{ previewUrl: string; pageCount: number } | null>(null);
   const [collageBusy, setCollageBusy] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -197,11 +198,10 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
     if (!data?.collage || collageBusy) return;
     setCollageBusy(true);
     try {
-      const link = await api<{ url: string }>(`/api/holiday/collages/${data.collage.id}/download-link`, cityId);
-      if (!/^https:\/\//i.test(link.url)) throw new Error('Сервер не выдал безопасную HTTPS-ссылку на PDF.');
-      setCollagePreview({ previewUrl: `${link.url}?view=1` });
+      const link = await api<{ url: string; pageCount?: number }>(`/api/holiday/collages/${data.collage.id}/download-link`, cityId);
+      setCollagePreview({ previewUrl: link.url, pageCount: link.pageCount ?? 1 });
     } catch (error) {
-      toast((error as Error).message || 'Не удалось открыть коллаж.', 'error');
+      toast(errorText(error, 'Не удалось открыть коллаж. Попробуйте ещё раз.'), 'error');
     } finally {
       setCollageBusy(false);
     }
@@ -299,8 +299,8 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
     {collagePreview && createPortal(<div className="collage-viewer" role="dialog" aria-modal="true" aria-label="Твой декабрь в кадре" onClick={() => setCollagePreview(null)}>
       <div className="collage-viewer__panel" onClick={(event) => event.stopPropagation()}>
         <div className="collage-viewer__top"><strong>Твой декабрь в кадре</strong><button type="button" onClick={() => setCollagePreview(null)} aria-label="Закрыть коллаж"><X size={20} /></button></div>
-        <div className="collage-viewer__image"><iframe src={collagePreview.previewUrl} title="PDF с открытками CHOKUDA" /></div>
-        <div className="collage-viewer__bottom"><Button onClick={async () => { try { const link = await api<{ url: string }>(`/api/holiday/collages/${data?.collage?.id}/download-link`, cityId); await downloadFileFromMiniApp(link.url, 'CHOKUDA-december-collage.pdf'); toast('Загрузка PDF началась.', 'success'); } catch (error) { toast((error as Error).message || 'Не удалось скачать PDF.', 'error'); } }}>Скачать PDF</Button></div>
+        <div className="collage-viewer__image"><CollagePages url={collagePreview.previewUrl} pageCount={collagePreview.pageCount} title="Твой декабрь в кадре" /></div>
+        <div className="collage-viewer__bottom"><Button onClick={async () => { try { const link = await api<{ url: string }>(`/api/holiday/collages/${data?.collage?.id}/download-link`, cityId); await downloadFileFromMiniApp(link.url, 'CHOKUDA-december-collage.pdf'); toast('Загрузка PDF началась.', 'success'); } catch (error) { toast(errorText(error, 'Не удалось скачать PDF. Попробуйте ещё раз.'), 'error'); } }}>Скачать PDF</Button></div>
       </div>
     </div>, document.body)}
     {cameraOpen && createPortal(<div className={`camera-overlay ${openPreview ? 'camera-overlay--preview' : ''}`} role="dialog" aria-modal="true" aria-label="Камера CHOKUDA">

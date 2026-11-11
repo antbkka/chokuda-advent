@@ -16,20 +16,64 @@ export type UserSession = { authenticated: boolean; kind?: 'user' | 'partner'; c
 
 export function telegramInitData() { return window.Telegram?.WebApp?.initData ?? ''; }
 
+export const GENERIC_ERROR = 'Не удалось выполнить действие. Попробуйте ещё раз.';
+const NETWORK_ERROR = 'Нет соединения с сервером. Проверьте интернет и попробуйте ещё раз.';
+
+/** Error whose message is safe to show to a person (Russian, no technical details). */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) { super(message); this.name = 'ApiError'; }
+}
+
+/** Human-friendly fallback when the server did not return its own explanation. */
+function messageForStatus(status: number) {
+  if (status === 401) return 'Сессия устарела. Закройте и снова откройте приложение из Telegram.';
+  if (status === 403) return 'У вас нет доступа к этому действию.';
+  if (status === 404) return 'Данные не найдены. Обновите страницу и попробуйте ещё раз.';
+  if (status === 409) return 'Действие уже выполнено или конфликтует с другими данными. Обновите страницу.';
+  if (status === 413) return 'Файл слишком большой. Выберите файл меньшего размера.';
+  if (status === 429) return 'Слишком много запросов. Подождите немного и попробуйте снова.';
+  if (status >= 500) return 'На сервере произошла ошибка. Попробуйте ещё раз через минуту.';
+  return GENERIC_ERROR;
+}
+
+/** Server messages are shown only when they are human-readable Russian text. */
+function isReadable(message: unknown): message is string {
+  return typeof message === 'string' && message.trim().length > 0 && message.length <= 300 && /[А-Яа-яЁё]/.test(message) && !/[A-Z]{3,}_[A-Z_]+|stack|Error:/.test(message);
+}
+
+/**
+ * Returns a message that can be shown to the user. Raw exceptions (TypeError,
+ * HTTP codes, English technical strings) are replaced by the given fallback.
+ */
+export function errorText(error: unknown, fallback = GENERIC_ERROR) {
+  if (error instanceof ApiError) return error.message;
+  if (error instanceof Error && isReadable(error.message)) return error.message;
+  return fallback;
+}
+
 export async function api<T>(url: string, cityId: CityId, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(url, {
-    ...init,
-    credentials: 'same-origin',
-    headers: {
-      ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-      'X-Advent-City': cityId,
-      'X-Telegram-Init-Data': telegramInitData(),
-      ...init.headers,
-    },
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...init,
+      credentials: 'same-origin',
+      headers: {
+        ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+        'X-Advent-City': cityId,
+        'X-Telegram-Init-Data': telegramInitData(),
+        ...init.headers,
+      },
+    });
+  } catch {
+    throw new ApiError(NETWORK_ERROR, 0);
+  }
   const contentType = response.headers.get('content-type') ?? '';
-  const data = contentType.includes('application/json') ? await response.json() as T & { error?: string } : null;
-  if (!response.ok) throw new Error(data?.error || `Request failed (${response.status})`);
+  let data: (T & { error?: string }) | null = null;
+  if (contentType.includes('application/json')) {
+    try { data = await response.json() as T & { error?: string }; }
+    catch { if (response.ok) throw new ApiError(GENERIC_ERROR, response.status); }
+  }
+  if (!response.ok) throw new ApiError(isReadable(data?.error) ? data!.error! : messageForStatus(response.status), response.status);
   return data as T;
 }
 
@@ -45,9 +89,9 @@ export async function apiBlob(url: string, cityId: CityId): Promise<Blob> {
   if (!response.ok) {
     const contentType = response.headers.get('content-type') ?? '';
     const data = contentType.includes('application/json')
-      ? await response.json() as { error?: string }
+      ? await response.json().catch(() => null) as { error?: string } | null
       : null;
-    throw new Error(data?.error || `Не удалось открыть файл (${response.status}).`);
+    throw new ApiError(isReadable(data?.error) ? data!.error! : 'Не удалось открыть файл. Попробуйте ещё раз.', response.status);
   }
   return response.blob();
 }

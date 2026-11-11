@@ -14,6 +14,7 @@ process.env.DISABLE_COLLAGE_SCHEDULER = '1';
 
 const { db, ensureUser } = await import('../server/db.js');
 const { generateAndDeliverCollages, generateCollagePreviewForUser, generateCollagesForCity, isCollageOpen, registerDeliveryBot } = await import('../server/bots.js');
+const { extractCollagePages } = await import('../server/collage-render.js');
 
 function task(cityId: string, door: number) {
   return db.prepare("INSERT INTO advent_tasks(city_id, door, type, title, description, opens_at, max_photos) VALUES (?, ?, 'photo', ?, '', '2025-12-01T00:00:00Z', 3)").run(cityId, door, `Фото ${door}`).lastInsertRowid as number;
@@ -29,7 +30,18 @@ function photo(cityId: string, userId: number, taskId: number, name: string) {
 
 const sent: { city: string; chatId: string; extra?: Record<string, unknown> }[] = [];
 function bot(city: string, fail = false) {
-  return { telegram: { sendMessage: async () => ({ message_id: 1 }), sendPhoto: async (chatId: string, _photo: { source: Buffer; filename?: string } | { url: string }, extra?: Record<string, unknown>) => { if (fail) throw new Error('MOCK_TELEGRAM_FAILURE'); sent.push({ city, chatId, extra }); return { message_id: sent.length }; }, sendDocument: async (chatId: string, _document: { source: Buffer; filename?: string }, extra?: Record<string, unknown>) => { if (fail) throw new Error('MOCK_TELEGRAM_FAILURE'); sent.push({ city, chatId, extra }); return { message_id: sent.length }; } } } };
+  const sendMessage = async () => ({ message_id: 1 });
+  const sendPhoto = async (chatId: string, _photo: { source: Buffer; filename?: string } | { url: string }, extra?: Record<string, unknown>) => {
+    if (fail) throw new Error('MOCK_TELEGRAM_FAILURE');
+    sent.push({ city, chatId, extra });
+    return { message_id: sent.length };
+  };
+  const sendDocument = async (chatId: string, _document: { source: Buffer; filename?: string }, extra?: Record<string, unknown>) => {
+    if (fail) throw new Error('MOCK_TELEGRAM_FAILURE');
+    sent.push({ city, chatId, extra });
+    return { message_id: sent.length };
+  };
+  return { telegram: { sendMessage, sendPhoto, sendDocument } };
 }
 
 function count(sql: string, ...params: (string | number | null)[]) {
@@ -97,6 +109,11 @@ test('isolated preview generates a PDF without sending or deleting source photos
   assert.ok(existsSync(resolve(photoRoot, source.storage_path)), 'original photo remains on disk');
   assert.equal((db.prepare('SELECT storage_path FROM photo_submissions WHERE id = ?').get(submissionId) as { storage_path: string }).storage_path, source.storage_path);
   assert.equal(sent.length, sentBefore, 'preview generation never sends Telegram messages');
+  // The admin/participant preview shows PDF pages as images: every page must be a complete JPEG.
+  const pages = extractCollagePages(readFileSync(resolve(photoRoot, collage.storage_path)));
+  assert.equal(pages.length, 1);
+  assert.deepEqual([...pages[0].subarray(0, 2)], [0xff, 0xd8]);
+  assert.deepEqual([...pages[0].subarray(-2)], [0xff, 0xd9]);
 });
 
 test('date gate blocks before launch and opens after launch', () => {

@@ -59,6 +59,30 @@ function makeCard(input: CollageCardInput) {
   return svg;
 }
 
+/**
+ * Extracts the page JPEGs from a PDF produced by {@link renderCollagePdf}.
+ * Each page is a single DCT image XObject, so previews can be shown as plain
+ * images in Telegram WebViews that have no built-in PDF viewer.
+ */
+export function extractCollagePages(pdf: Buffer): Buffer[] {
+  const pages: Buffer[] = [];
+  const marker = Buffer.from('/Subtype /Image', 'latin1');
+  let index = 0;
+  while ((index = pdf.indexOf(marker, index)) !== -1) {
+    const dictEnd = pdf.indexOf('>>', index, 'latin1');
+    if (dictEnd === -1) break;
+    const length = /\/Length (\d+)/.exec(pdf.subarray(index, dictEnd).toString('latin1'));
+    const streamStart = pdf.indexOf('stream\n', dictEnd, 'latin1');
+    if (!length || streamStart === -1) break;
+    const start = streamStart + 'stream\n'.length;
+    const end = start + Number(length[1]);
+    if (end > pdf.length || pdf[start] !== 0xff || pdf[start + 1] !== 0xd8) break;
+    pages.push(pdf.subarray(start, end));
+    index = end;
+  }
+  return pages;
+}
+
 function makePdf(jpegs: Buffer[]) {
   const objects: Buffer[] = [];
   const add = (value: string | Buffer) => { objects.push(Buffer.isBuffer(value) ? value : Buffer.from(value, 'binary')); return objects.length; };

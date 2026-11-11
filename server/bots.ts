@@ -269,7 +269,7 @@ function createCollagesForCity(cityId: string, onlyUserId?: number, cleanupOrigi
       db.prepare("UPDATE collages SET storage_path = ?, status = 'ready', error = NULL, sent_at = NULL WHERE id = ?").run(relativePath, current.id);
       collageId = current.id;
     } else {
-      const inserted = db.prepare("INSERT OR IGNORE INTO collages(city_id,user_id,storage_path,source_hash,status) VALUES(?,?,?,?,'ready')").run(cityId, user.user_id, relativePath, sourceHash);
+      const inserted = db.prepare(`INSERT OR IGNORE INTO collages(city_id,user_id,storage_path,source_hash,status${cleanupOriginals ? '' : ',sent_at'}) VALUES(?,?,?,?,'ready'${cleanupOriginals ? '' : ',CURRENT_TIMESTAMP'})`).run(cityId, user.user_id, relativePath, sourceHash);
       const saved = db.prepare('SELECT id FROM collages WHERE city_id = ? AND user_id = ? AND source_hash = ?').get(cityId, user.user_id, sourceHash) as { id: number };
       collageId = saved.id;
       if (Number(inserted.changes) > 0) generated++;

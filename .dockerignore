@@ -11,3 +11,6 @@ dist
 dist-server
 *.log
 *.tsbuildinfo
+design-references
+tests
+*.md

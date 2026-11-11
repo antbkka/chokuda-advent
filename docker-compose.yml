@@ -6,6 +6,8 @@ services:
     image: chokuda:local
     container_name: chokuda
     restart: unless-stopped
+    # tini as PID 1: forwards SIGTERM to Node and reaps ImageMagick child processes.
+    init: true
     env_file:
       - .env
     environment:

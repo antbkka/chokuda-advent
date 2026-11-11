@@ -14,7 +14,6 @@ const CalendarPage = lazy(() => import('./pages/CalendarPage'));
 const HolidayPage = lazy(() => import('./pages/HolidayPage'));
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 const PartnerPage = lazy(() => import('./pages/PartnerPage'));
-const PreviewPage = import.meta.env.DEV ? lazy(() => import('./pages/PreviewPage')) : null;
 
 const validCity = (city: string | undefined): city is CityId => city === 'rostov' || city === 'krasnodar';
 
@@ -42,7 +41,6 @@ function AnimatedRoutes() {
     <Route path="/:city/camera" element={<CityCamera />} />
     <Route path="/:city/admin" element={<CityAdmin />} />
     <Route path="/:city/partner" element={<CityPartner />} />
-    {import.meta.env.DEV && PreviewPage && <Route path="/preview/*" element={<PreviewPage />} />}
     <Route path="*" element={<Navigate to="/rostov" replace />} />
   </Routes></Suspense></div></>;
 }

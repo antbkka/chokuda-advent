@@ -236,7 +236,21 @@
 .staff-row-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 @media (max-width: 520px) { .staff-row-actions { width: 100%; } .staff-row-actions .ui-button { flex: 1 1 auto; } .collage-preview-dialog { width: calc(100vw - 24px); max-height: 90dvh; overflow-y: auto; } }
 
-/* Multi-page PDF preview inside the holiday collage viewer. */
-.collage-viewer__image iframe { display:block; width:100%; height:72dvh; min-height:320px; border:0; background:#fff; }
-
-.collage-admin-preview iframe { display:block; width:100%; height:min(72dvh,900px); min-height:320px; border:0; background:#fff; }
+/* Collage preview: PDF pages are rendered as images (Telegram WebViews cannot show PDF in an iframe). */
+.collage-viewer__image { align-items: start; }
+.collage-pages { display: grid; width: 100%; justify-items: center; gap: var(--space-4); }
+.collage-page { position: relative; display: grid; width: min(100%, 460px); aspect-ratio: 2 / 3; margin: 0; place-items: center; overflow: hidden; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-soft); }
+.collage-page img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.collage-page--loading img, .collage-page--error img { position: absolute; opacity: 0; }
+.collage-page__status { display: grid; justify-items: center; gap: var(--space-2); max-width: 260px; padding: var(--space-4); color: var(--text-secondary); font-size: 13px; line-height: 1.45; text-align: center; }
+.collage-page__spinner { animation: collage-spin 900ms linear infinite; }
+.collage-pages__hint { margin: 0; color: var(--text-tertiary); font-size: 12px; text-align: center; }
+.collage-admin-preview .collage-pages { max-height: min(68dvh, 860px); overflow-y: auto; padding: 2px; }
+@keyframes collage-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .collage-page__spinner { animation: none; } }
+@media (max-width: 520px) {
+  .collage-viewer { padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)); }
+  .collage-viewer__image { padding: var(--space-2); }
+  .collage-page { width: 100%; }
+  .collage-admin-preview .ui-button { width: 100%; }
+}
