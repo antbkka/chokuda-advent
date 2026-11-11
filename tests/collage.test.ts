@@ -30,6 +30,7 @@ function photo(cityId: string, userId: number, taskId: number, name: string) {
 
 const sent: { city: string; chatId: string; extra?: Record<string, unknown> }[] = [];
 function bot(city: string, fail = false) {
+<<<<<<< HEAD
   const sendMessage = async () => ({ message_id: 1 });
   const sendPhoto = async (chatId: string, _photo: { source: Buffer; filename?: string } | { url: string }, extra?: Record<string, unknown>) => {
     if (fail) throw new Error('MOCK_TELEGRAM_FAILURE');
@@ -42,6 +43,23 @@ function bot(city: string, fail = false) {
     return { message_id: sent.length };
   };
   return { telegram: { sendMessage, sendPhoto, sendDocument } };
+=======
+  return {
+    telegram: {
+      sendMessage: async () => ({ message_id: 1 }),
+      sendPhoto: async (chatId: string, _photo: { source: Buffer; filename?: string } | { url: string }, extra?: Record<string, unknown>) => {
+        if (fail) throw new Error('MOCK_TELEGRAM_FAILURE');
+        sent.push({ city, chatId, extra });
+        return { message_id: sent.length };
+      },
+      sendDocument: async (chatId: string, _document: { source: Buffer; filename?: string }, extra?: Record<string, unknown>) => {
+        if (fail) throw new Error('MOCK_TELEGRAM_FAILURE');
+        sent.push({ city, chatId, extra });
+        return { message_id: sent.length };
+      },
+    },
+  };
+>>>>>>> d844080e53772ee356e9f52b99a6f0ded12166c4
 }
 
 function count(sql: string, ...params: (string | number | null)[]) {
@@ -103,8 +121,9 @@ test('isolated preview generates a PDF without sending or deleting source photos
   const sentBefore = sent.length;
   const source = db.prepare('SELECT storage_path FROM photo_submissions WHERE id = ?').get(submissionId) as { storage_path: string };
   const result = generateCollagePreviewForUser('rostov', user.id);
-  const collage = db.prepare('SELECT storage_path, status FROM collages WHERE id = ?').get(result.collageId) as { storage_path: string; status: string };
+  const collage = db.prepare('SELECT storage_path, status, is_preview FROM collages WHERE id = ?').get(result.collageId) as { storage_path: string; status: string; is_preview: number };
   assert.equal(collage.status, 'ready');
+  assert.equal(collage.is_preview, 1, 'preview collages are marked as non-deliverable');
   assert.equal(readFileSync(resolve(photoRoot, collage.storage_path)).subarray(0, 5).toString(), '%PDF-');
   assert.ok(existsSync(resolve(photoRoot, source.storage_path)), 'original photo remains on disk');
   assert.equal((db.prepare('SELECT storage_path FROM photo_submissions WHERE id = ?').get(submissionId) as { storage_path: string }).storage_path, source.storage_path);

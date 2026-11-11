@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate operational scripts
+        run: bash -n scripts/backup.sh
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.20.0
+          cache: npm
+
+      - name: Install native image dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends imagemagick librsvg2-bin fonts-liberation fonts-noto-core
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build
+        run: npm run build
+
+      - name: Test
+        run: npm test
+
+      - name: Shutdown regression test
+        run: npm run test:shutdown
+
+  deploy:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Prepare SSH
+        env:
+          DEPLOY_SSH_KEY_B64: ${{ secrets.DEPLOY_SSH_KEY_B64 }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s' "$DEPLOY_SSH_KEY_B64" | base64 --decode > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Deploy on VPS
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: |
+          test -n "$DEPLOY_HOST"
+          test -n "$DEPLOY_USER"
+          test -n "$DEPLOY_PORT"
+          ssh -i ~/.ssh/id_ed25519 -p "$DEPLOY_PORT" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" 'set -eu
+            cd /opt/chokuda
+            git diff --quiet
+            git diff --cached --quiet
+            previous_commit="$(git rev-parse HEAD)"
+            git fetch origin main
+            target_commit="$(git rev-parse origin/main)"
+            git reset --hard "$target_commit"
+
+            rollback() {
+              echo "Deployment health check failed; restoring $previous_commit"
+              git reset --hard "$previous_commit"
+              docker compose up -d --build --remove-orphans
+              for rollback_attempt in $(seq 1 36); do
+                if curl --fail --silent http://127.0.0.1:8080/api/health >/dev/null; then
+                  echo "ROLLBACK_HEALTH_OK"
+                  return 0
+                fi
+                sleep 5
+              done
+              docker compose ps
+              echo "ROLLBACK_FAILED: previous application did not become healthy"
+              return 1
+            }
+
+            if ! docker compose up -d --build --remove-orphans; then
+              rollback || true
+              exit 1
+            fi
+            for attempt in $(seq 1 36); do
+              if curl --fail --silent http://127.0.0.1:8080/api/health >/dev/null; then
+                echo "DEPLOY_HEALTH_OK: $target_commit"
+                exit 0
+              fi
+              sleep 5
+            done
+            docker compose ps
+            rollback
+            exit 1
+          '

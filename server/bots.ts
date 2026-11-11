@@ -234,7 +234,8 @@ function createCollagesForCity(cityId: string, onlyUserId?: number, cleanupOrigi
     if (!rows.length) continue;
 
     const sourceHash = createHash('sha256').update(`CHOKUDA_PRINT_PDF_V1:${JSON.stringify(rows)}`).digest('hex');
-    const current = db.prepare('SELECT id, storage_path FROM collages WHERE city_id = ? AND user_id = ? AND source_hash = ?').get(cityId, user.user_id, sourceHash) as { id: number; storage_path: string } | undefined;
+    const isPreview = cleanupOriginals ? 0 : 1;
+    const current = db.prepare('SELECT id, storage_path FROM collages WHERE city_id = ? AND user_id = ? AND source_hash = ? AND is_preview = ?').get(cityId, user.user_id, sourceHash, isPreview) as { id: number; storage_path: string } | undefined;
     if (current && existsSync(resolve(root, current.storage_path))) {
       // Recover safely if the process stopped after saving the PDF but before purging originals.
       if (cleanupOriginals) {
@@ -266,10 +267,14 @@ function createCollagesForCity(cityId: string, onlyUserId?: number, cleanupOrigi
 
     let collageId: number;
     if (current) {
-      db.prepare("UPDATE collages SET storage_path = ?, status = 'ready', error = NULL, sent_at = NULL WHERE id = ?").run(relativePath, current.id);
+      db.prepare("UPDATE collages SET storage_path = ?, status = 'ready', error = NULL, sent_at = NULL, is_preview = ? WHERE id = ?").run(relativePath, isPreview, current.id);
       collageId = current.id;
     } else {
+<<<<<<< HEAD
       const inserted = db.prepare(`INSERT OR IGNORE INTO collages(city_id,user_id,storage_path,source_hash,status${cleanupOriginals ? '' : ',sent_at'}) VALUES(?,?,?,?,'ready'${cleanupOriginals ? '' : ',CURRENT_TIMESTAMP'})`).run(cityId, user.user_id, relativePath, sourceHash);
+=======
+      const inserted = db.prepare("INSERT OR IGNORE INTO collages(city_id,user_id,storage_path,source_hash,status,is_preview) VALUES(?,?,?,?,'ready',?)").run(cityId, user.user_id, relativePath, sourceHash, isPreview);
+>>>>>>> d844080e53772ee356e9f52b99a6f0ded12166c4
       const saved = db.prepare('SELECT id FROM collages WHERE city_id = ? AND user_id = ? AND source_hash = ?').get(cityId, user.user_id, sourceHash) as { id: number };
       collageId = saved.id;
       if (Number(inserted.changes) > 0) generated++;
@@ -321,7 +326,7 @@ export function generateCollagePreviewForUser(cityId: string, userId: number) {
 
 function pendingCollagesForCity(cityId: string) {
   return db.prepare(`SELECT c.id AS collageId, c.user_id AS userId FROM collages c
-    WHERE c.city_id = ? AND c.status = 'ready' AND c.storage_path LIKE '%.pdf' AND c.sent_at IS NULL
+    WHERE c.city_id = ? AND c.status = 'ready' AND c.is_preview = 0 AND c.storage_path LIKE '%.pdf' AND c.sent_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM collage_delivery_log l WHERE l.collage_id = c.id AND l.status = 'sent')
     ORDER BY c.user_id, c.id`).all(cityId) as GeneratedCollage[];
 }
@@ -383,12 +388,20 @@ export async function generateAndDeliverCollages(now = new Date()) {
       if (!isCollageOpen(cityId, now)) continue;
       const result = createCollagesForCity(cityId);
       generated += result.generated;
+      for (const item of result.errors) {
+        console.error('Collage generation failed.', { cityId, userId: item.userId, reason: item.message });
+      }
       for (const item of pendingCollagesForCity(cityId)) {
         try {
           const response = await sendCollage(cityId, item.userId, item.collageId, false);
           if (response.sent) sent++;
-        } catch {
+        } catch (error) {
           failed++;
+          console.error('Collage PDF delivery failed.', {
+            cityId,
+            collageId: item.collageId,
+            reason: error instanceof Error ? error.message.slice(0, 300) : 'Unknown delivery error',
+          });
         }
       }
     }
@@ -401,8 +414,13 @@ export async function generateAndDeliverCollages(now = new Date()) {
 export function startCollageScheduler() {
   if (process.env.DISABLE_COLLAGE_SCHEDULER === '1') return;
   if (!collageTimer) {
-    void generateAndDeliverCollages();
-    collageTimer = setInterval(() => { void generateAndDeliverCollages(); }, collageIntervalMs);
+    const tick = () => {
+      void generateAndDeliverCollages().catch((error) => {
+        console.error('Collage scheduler tick failed.', error);
+      });
+    };
+    tick();
+    collageTimer = setInterval(tick, collageIntervalMs);
   }
 }
 
@@ -572,7 +590,16 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
   // Do not accept Telegram chat photos as a second, inconsistent upload path.
 
 
-  bot.launch().catch(() => console.error(`Bot ${cityId} failed to start. Check the bot configuration and network connection.`));
-  bot.telegram.getMe().then((info) => db.prepare('UPDATE cities SET bot_username = ? WHERE id = ?').run(info.username ?? null, cityId)).catch(() => undefined);
-  console.info(`Bot ${cityId} ready`);
+  bot.launch()
+    .then(() => console.info(`Bot ${cityId} polling started successfully.`))
+    .catch((error: unknown) => {
+      const detail = error instanceof Error ? error.message : String(error);
+      console.error(`Bot ${cityId} failed to start: ${detail}`);
+    });
+  bot.telegram.getMe()
+    .then((info) => db.prepare('UPDATE cities SET bot_username = ? WHERE id = ?').run(info.username ?? null, cityId))
+    .catch((error: unknown) => {
+      const detail = error instanceof Error ? error.message : String(error);
+      console.error(`Bot ${cityId} identity lookup failed: ${detail}`);
+    });
 }
