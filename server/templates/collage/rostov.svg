@@ -49,7 +49,7 @@
   </g>
 
   <!-- Логотип Ростова: фирменная розовая и лаймовая плашки -->
-  <g id="chokuda-logo" transform="translate(798 1398)">
+  <g id="chokuda-logo" transform="translate(798 1387)">
     <rect id="logo-pink-panel" x="0" y="0" width="108" height="39" fill="#F2A0E5"/>
     <rect id="logo-green-panel" x="50" y="37" width="111" height="40" fill="#D6F34A"/>
     <text id="logo-cho" x="7" y="31" font-family="Unbounded, Arial, sans-serif"
