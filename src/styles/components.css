@@ -129,3 +129,5 @@
     overscroll-behavior: contain;
   }
 }
+
+.ui-dialog.editorial-wish-dialog{display:flex;flex-direction:column;width:min(640px,calc(100vw - 28px));max-height:min(92dvh,760px);overflow-y:auto;overscroll-behavior:contain}.ui-dialog.editorial-wish-dialog .editorial-wish-form{min-height:0;width:100%}.ui-dialog.editorial-wish-dialog .editorial-wish-form .ui-textarea{min-height:180px;resize:vertical}@media(max-width:639px){.ui-dialog.editorial-wish-dialog{width:100%;max-height:92dvh;padding-bottom:max(18px,env(safe-area-inset-bottom))}.ui-dialog.editorial-wish-dialog .drawer-actions{position:sticky;bottom:0;background:var(--bg-elevated);padding-bottom:2px}}
