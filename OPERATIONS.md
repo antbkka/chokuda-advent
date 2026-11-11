@@ -1,61 +1,43 @@
-# CHOKUDA — эксплуатация и восстановление
+# CHOKUDA — PostgreSQL migration runbook
 
-## Резервные копии
+## Current migration state
 
-`scripts/backup.sh` создаёт архив всего Docker volume `chokuda_data` (SQLite, WAL/SHM, фотографии и загруженные материалы), проверяет чтение архива и считает SHA-256. Перед копированием API-контейнер кратковременно останавливается для согласованного снимка SQLite и файлов. При ошибке скрипт пытается запустить контейнер обратно.
+The production application still uses SQLite until the application data-access layer has been fully converted and the data migration has been rehearsed. The migration branch adds a PostgreSQL 17 service only; it does not switch application traffic to PostgreSQL.
 
-На VPS:
+- PostgreSQL service: `postgres`
+- Database: `chokuda` (configurable with `POSTGRES_DB`)
+- User: `chokuda` (configurable with `POSTGRES_USER`)
+- Persistent Docker volume: `chokuda_postgres_data`
+- Network: internal Docker Compose network only; no host port is published.
+- Health check: `pg_isready`; the application waits for it to become healthy.
 
-```bash
-cd /opt/chokuda
-npm run backup
-```
+Before starting the PostgreSQL service, set a long random `POSTGRES_PASSWORD` in `.env`. Do not commit the production `.env` or put the password in GitHub source files.
 
-Не включайте ежедневное хранение копий на том же VPS вслепую: сначала измерьте размер volume и свободное место. При диске 60 ГБ ежедневные архивы фотографий могут быстро исчерпать место. Для production используйте отдельное объектное хранилище/другой сервер с ограничением хранения; локальный cron ниже — только если рассчитан фактический объём и retention:
-
-```cron
-30 3 * * * cd /opt/chokuda && /bin/bash scripts/backup.sh >> /var/log/chokuda-backup.log 2>&1
-```
-
-По умолчанию хранятся последние 14 дней. Архивы лежат в `/opt/chokuda/backups`; каталог закрыт правами 0700. Это локальная копия на том же VPS, поэтому для реальной аварийной устойчивости нужно отдельно синхронизировать архивы на другой сервер или объектное хранилище. Не помещайте `.env`, токены и SSH-ключи в архивы вручную.
-
-## Проверка архива и восстановление
-
-Проверить контрольную сумму и список файлов:
-
-```bash
-cd /opt/chokuda/backups
-sha256sum -c chokuda-YYYYMMDDTHHMMSSZ.tar.gz.sha256
-tar -tzf chokuda-YYYYMMDDTHHMMSSZ.tar.gz | head
-```
-
-Восстановление требует остановки приложения. Сначала сохраните текущий volume отдельным архивом. Затем распакуйте выбранную копию в volume `chokuda_data` и запустите сервис:
+Start only the database during the migration rehearsal:
 
 ```bash
 cd /opt/chokuda
-docker compose stop chokuda
-docker run --rm -v chokuda_data:/target alpine:3.20 sh -ec 'find /target -mindepth 1 -maxdepth 1 -exec rm -rf {} +'
-docker run --rm -v chokuda_data:/target -v /opt/chokuda/backups:/backup alpine:3.20 sh -ec "tar -xzf /backup/chokuda-YYYYMMDDTHHMMSSZ.tar.gz -C /target"
-docker compose up -d chokuda
-curl --fail http://127.0.0.1:8080/api/health
+docker compose up -d postgres
+docker compose ps postgres
+docker compose logs --tail=100 postgres
 ```
 
-Замените имя архива на фактическое. Восстановление сначала проверяйте на отдельном тестовом volume, если это возможно. Не запускайте очистку volume без проверенной копии и понимания последствий.
+The PostgreSQL volume is independent from `chokuda_data`. Never delete either volume during the migration.
 
-## Деплой и откат
+## Cutover requirements
 
-GitHub Actions сначала выполняет сборку и тесты. На production деплой выполняется только при push в `main`. Workflow запоминает предыдущий commit, применяет новый и проверяет `/api/health`. Если контейнер не становится healthy, workflow возвращает предыдущий commit и пересобирает приложение. Откат кода не отменяет изменения схемы БД; миграции должны оставаться обратно совместимыми.
+Do not switch production until all of the following are true:
 
-## Преддемонстрационная проверка
+1. All runtime queries in the API, bot workers, invitation flow, notification delivery, and admin scripts use PostgreSQL.
+2. Schema migrations are versioned, repeatable, and tested against an empty database and an upgraded database.
+3. A one-time SQLite-to-PostgreSQL importer preserves IDs, foreign keys, unique constraints, timestamps, coupon codes, and all city-scoped data. It verifies per-table row counts and key aggregates.
+4. A rehearsal import has been restored and compared without writing to production.
+5. Concurrency tests cover coupon claiming/redemption, invitation redemption, wish assignment, notification retries, and duplicate Telegram updates.
+6. PostgreSQL backups and restore have been tested independently from uploaded photo/collage files.
+7. The final cutover includes a write freeze, final delta import, health check, and a documented rollback path.
 
-- [ ] Открыть Mini App из обоих Telegram-ботов.
-- [ ] Проверить календарь, открытие доступных дверей и адаптацию темы.
-- [ ] Проверить вход участника, партнёра и администратора.
-- [ ] Проверить выдачу и погашение тестового купона.
-- [ ] Проверить загрузку фото, модерацию и ограничение `max_photos`.
-- [ ] Проверить почтовые пожелания, модерацию и доставку уведомлений.
-- [ ] Проверить генерацию PDF предпросмотра без отправки пользователю и без удаления исходных фото.
-- [ ] Проверить health endpoint, логи Docker и наличие свежей резервной копии.
-- [ ] Отдельно проверить Telegram Bot API и реальные кнопки Mini App.
+A code rollback alone is not sufficient after new writes have been accepted in PostgreSQL. Keep the SQLite source snapshot untouched until the PostgreSQL deployment has passed acceptance.
 
-Реальный Telegram end-to-end и восстановление из production-архива нельзя считать проверенными только по успешному CI.
+## Existing SQLite backup
+
+The existing `scripts/backup.sh` still creates a consistent archive of the SQLite database and media volume. Keep it until the PostgreSQL cutover is complete. A separate `pg_dump` backup and restore workflow must be added before production cutover.

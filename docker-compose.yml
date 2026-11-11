@@ -1,5 +1,29 @@
 services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: chokuda-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-chokuda}
+      POSTGRES_USER: ${POSTGRES_USER:-chokuda}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env before starting PostgreSQL}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - chokuda_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-chokuda} -d ${POSTGRES_DB:-chokuda}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    # No host port is published. Only containers on the Compose network can reach PostgreSQL.
+    shm_size: 256mb
+
+services:
   chokuda:
+    depends_on:
+      postgres:
+        condition: service_healthy
     build:
       context: .
       dockerfile: Dockerfile
@@ -15,6 +39,7 @@ services:
       API_HOST: 0.0.0.0
       API_PORT: 3001
       DATABASE_PATH: /app/data/advent.sqlite
+      DATABASE_URL: postgresql://${POSTGRES_USER:-chokuda}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-chokuda}
       PHOTO_STORAGE_PATH: /app/data/photos
       UPLOADS_PATH: /app/data/uploads
       WEB_DIST_PATH: /app/dist
@@ -45,3 +70,5 @@ services:
 volumes:
   chokuda_data:
     name: chokuda_data
+  chokuda_postgres_data:
+    name: chokuda_postgres_data
