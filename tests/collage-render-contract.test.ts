@@ -12,7 +12,7 @@ test('collage renderer uses Chromium and keeps PDF page validation and preview t
   assert.match(renderer, /pdfinfo/);
   assert.match(renderer, /pdfunite/);
   assert.match(renderer, /pdftoppm/);
-  assert.match(renderer, /const pages = Number\(\/\^Pages:\\\\s\+\(\\\\d\+\)\/m\.exec\(info\)/);
+  assert.ok(renderer.includes(String.raw`const pages = Number(/^Pages:\s+(\d+)/m`), 'final PDF page-count regex must match pdfinfo output');
   assert.match(dockerfile, /chromium poppler-utils/);
 });
 
