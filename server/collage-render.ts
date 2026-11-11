@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 
@@ -69,13 +69,10 @@ export function extractCollagePages(pdf: Buffer): Buffer[] {
     execFileSync('pdftoppm', ['-jpeg', '-r', '150', '-jpegopt', 'quality=92', inputPath, prefix], {
       stdio: 'pipe', timeout: 120_000, maxBuffer: 16 * 1024 * 1024,
     });
-    const pages: Buffer[] = [];
-    for (let index = 1; ; index++) {
-      const pagePath = resolve(temp, `page-${String(index).padStart(2, '0')}.jpg`);
-      if (!existsSync(pagePath)) break;
-      pages.push(readFileSync(pagePath));
-    }
-    return pages;
+    return readdirSync(temp)
+      .filter((name) => /^page-\\d+\\.jpg$/.test(name))
+      .sort((a, b) => Number(a.match(/\\d+/)?.[0]) - Number(b.match(/\\d+/)?.[0]))
+      .map((name) => readFileSync(resolve(temp, name)));
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
