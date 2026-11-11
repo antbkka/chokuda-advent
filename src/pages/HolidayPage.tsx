@@ -189,7 +189,7 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
       });
       closeCamera();
       await load();
-      toast('Фото отправлено на модерацию. После одобрения оно войдёт в итоговый коллаж.', 'success');
+      toast('Фото сохранено.', 'success');
     } catch (error) { toast((error as Error).message, 'error'); }
     finally { setSaving(false); }
   };
@@ -280,8 +280,8 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
             const submission = photoTaskSubmissions.get(task.id);
             const complete = Boolean(submission);
             return <Card key={task.id} className="holiday-task-card">
-              <div className="holiday-task-copy"><Chip tone="accent">День {task.door}</Chip><h3>{task.title}</h3>{task.description && <p>{task.description}</p>}<span className="holiday-task-limit">{submission?.status === 'accepted' ? 'Фотография принята' : submission ? 'Фотография отправлена на проверку' : 'Одно фото на задание'}</span></div>
-              <Button disabled={complete || busy} onClick={() => openCamera(task)}><Camera size={17} /> {complete ? (submission?.status === 'accepted' ? 'Задание выполнено' : 'На модерации') : 'Сделать фото'}</Button>
+              <div className="holiday-task-copy"><Chip tone="accent">День {task.door}</Chip><h3>{task.title}</h3>{task.description && <p>{task.description}</p>}<span className="holiday-task-limit">{submission ? 'Фото сохранено' : 'Одно фото на задание'}</span></div>
+              <Button disabled={complete || busy} onClick={() => openCamera(task)}><Camera size={17} /> {complete ? 'Задание выполнено' : 'Сделать фото'}</Button>
             </Card>;
           })}</div> : <Card className="holiday-empty-card"><EmptyState icon={<Camera />} title="Фотозадания пока закрыты" description="Открытые задания появятся здесь." /></Card>}
         </section>
@@ -300,7 +300,7 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
       <div className="collage-viewer__panel" onClick={(event) => event.stopPropagation()}>
         <div className="collage-viewer__top"><strong>Твой декабрь в кадре</strong><button type="button" onClick={() => setCollagePreview(null)} aria-label="Закрыть коллаж"><X size={20} /></button></div>
         <div className="collage-viewer__image"><CollagePages url={collagePreview.previewUrl} pageCount={collagePreview.pageCount} title="Твой декабрь в кадре" /></div>
-        <div className="collage-viewer__bottom"><Button onClick={async () => { try { const link = await api<{ url: string }>(`/api/holiday/collages/${data?.collage?.id}/download-link`, cityId); await downloadFileFromMiniApp(link.url, 'CHOKUDA-december-collage.pdf'); toast('Загрузка PDF началась.', 'success'); } catch (error) { toast(errorText(error, 'Не удалось скачать PDF. Попробуйте ещё раз.'), 'error'); } }}>Скачать PDF</Button></div>
+        <div className="collage-viewer__bottom"><Button onClick={async () => { try { const link = await downloadFileFromMiniApp(collagePreview.previewUrl, 'CHOKUDA-december-collage.pdf'); } catch (error) { toast(errorText(error, 'Не удалось скачать PDF. Попробуйте ещё раз.'), 'error'); } }}>Скачать PDF</Button></div>
       </div>
     </div>, document.body)}
     {cameraOpen && createPortal(<div className={`camera-overlay ${openPreview ? 'camera-overlay--preview' : ''}`} role="dialog" aria-modal="true" aria-label="Камера CHOKUDA">
@@ -310,7 +310,7 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
           {preview ? <img className="camera-preview" src={preview} alt="Предпросмотр фотографии" /> : <><video ref={videoRef} className="camera-video" playsInline muted autoPlay onLoadedData={() => setCameraReady(true)} /><div className="camera-viewfinder__corners" aria-hidden="true"><i /><i /><i /><i /></div>{cameraError && <div className="camera-error" role="alert">{cameraError}</div>}</>}
         </div>
         <footer className="camera-controls">
-          {preview ? <><p>Так выглядит твой кадр?</p><div className="camera-actions"><Button variant="secondary" onClick={() => { setPreview(null); setPreviewDimensions(null); }} disabled={saving}><RefreshCw size={16} /> Переснять</Button><Button onClick={() => void upload()} disabled={saving}>{saving ? 'Сохраняем…' : 'Сохранить фото'}</Button></div></> : <><div className="camera-options"><Button variant="secondary" onClick={() => { setFacing((value) => value === 'environment' ? 'user' : 'environment'); }}><RefreshCw size={15} /> {facing === 'environment' ? 'Перевернуть' : 'Основная камера'}</Button></div><button type="button" className="camera-shutter" onClick={takePhoto} disabled={Boolean(cameraError) || !cameraReady} aria-label="Сделать снимок"><span /></button><small>{cameraReady ? 'Снимок отправится на проверку и войдёт в итоговый коллаж' : cameraError || 'Подключаем камеру…'}</small></>}
+          {preview ? <><p>Так выглядит твой кадр?</p><div className="camera-actions"><Button variant="secondary" onClick={() => { setPreview(null); setPreviewDimensions(null); }} disabled={saving}><RefreshCw size={16} /> Переснять</Button><Button onClick={() => void upload()} disabled={saving}>{saving ? 'Сохраняем…' : 'Сохранить фото'}</Button></div></> : <><div className="camera-options"><Button variant="secondary" onClick={() => { setFacing((value) => value === 'environment' ? 'user' : 'environment'); }}><RefreshCw size={15} /> {facing === 'environment' ? 'Перевернуть' : 'Основная камера'}</Button></div><button type="button" className="camera-shutter" onClick={takePhoto} disabled={Boolean(cameraError) || !cameraReady} aria-label="Сделать снимок"><span /></button><small>{cameraReady ? 'Снимок сохранится и войдёт в итоговый коллаж' : cameraError || 'Подключаем камеру…'}</small></>}
         </footer>
       </div>
     </div>, document.body)}
