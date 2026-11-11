@@ -861,15 +861,6 @@ app.get('/api/partner/holiday/photos/:id/file', requirePartner, requireOrganizer
   res.sendFile(safePhotoPath(photo.storage_path));
 });
 
-<<<<<<< HEAD
-app.patch('/api/partner/holiday/photos/:id', requirePartner, requireOrganizer, (req, res) => {
-  const cityId = (res.locals.partner as Partner).city_id;
-  const status = String(req.body?.status ?? '');
-  if (!['accepted', 'rejected'].includes(status)) return res.status(400).json({ error: 'Выберите одобрение или отклонение фотографии.' });
-  const result = db.prepare('UPDATE photo_submissions SET status = ? WHERE id = ? AND city_id = ?').run(status, Number(req.params.id), cityId);
-  if (!result.changes) return res.status(404).json({ error: 'Фотография не найдена.' });
-  res.json({ updated: true, status });
-=======
 app.post('/api/partner/holiday/collages/test-generate', requirePartner, requireOrganizer, (req, res) => {
   const partner = res.locals.partner as Partner;
   const userId = Number(req.body?.userId);
@@ -882,7 +873,7 @@ app.post('/api/partner/holiday/collages/test-generate', requirePartner, requireO
     console.error(`[collage:${partner.city_id}] isolated preview generation failed for user ${userId}`, error);
     res.status(422).json({ error: `Не удалось создать тестовый PDF: ${message}` });
   }
->>>>>>> d844080e53772ee356e9f52b99a6f0ded12166c4
+
 });
 
 app.post('/api/partner/holiday/collages/generate', requirePartner, requireOrganizer, asyncHandler(async (_req, res) => {
