@@ -60,7 +60,7 @@ function makeCard(input: CollageCardInput) {
 
   const estimatedWidth = [...input.taskTitle.trim()].reduce((sum, char) => sum + (/[MWШЩЖФЫЮ]/i.test(char) ? 0.72 : /[ilI.,' ]/.test(char) ? 0.28 : 0.53), 0) * 43;
   if (estimatedWidth > 865) {
-    const taskTag = /<text\\b(?=[^>]*\\bid=["']task["'])[^>]*>/i;
+    const taskTag = /<text\b(?=[^>]*\bid=["']task["'])[^>]*>/i;
     svg = svg.replace(taskTag, (tag) => `${tag.replace(/font-size="43"/, 'font-size="38"')} textLength="850" lengthAdjust="spacingAndGlyphs"`);
   }
   return svg;
@@ -114,8 +114,8 @@ export function renderCollagePdf(cards: CollageCardInput[], outputPath: string) 
         throw new Error(`COLLAGE_CHROMIUM_PAGE_FAILED:${card.day}`);
       }
       const pageInfo = execFileSync('pdfinfo', [pdfPath], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000 });
-      const pageCount = Number(/^Pages:\\s+(\\d+)/m.exec(pageInfo)?.[1] ?? 0);
-      const size = /^Page size:\\s+([\\d.]+) x ([\\d.]+) pts/m.exec(pageInfo);
+      const pageCount = Number(/^Pages:\s+(\d+)/m.exec(pageInfo)?.[1] ?? 0);
+      const size = /^Page size:\s+([\d.]+) x ([\d.]+) pts/m.exec(pageInfo);
       const width = size ? Number(size[1]) : 0;
       const height = size ? Number(size[2]) : 0;
       if (pageCount !== 1 || Math.abs(width - 283.465) > 1 || Math.abs(height - 425.197) > 1) {
@@ -131,7 +131,7 @@ export function renderCollagePdf(cards: CollageCardInput[], outputPath: string) 
     if (savedPdf.subarray(0, 5).toString('ascii') !== '%PDF-') throw new Error('COLLAGE_PDF_FILE_INVALID');
     const info = execFileSync('pdfinfo', [assembledPath], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000 });
     const pages = Number(/^Pages:\\s+(\\d+)/m.exec(info)?.[1] ?? 0);
-    const size = /^Page size:\\s+([\\d.]+) x ([\\d.]+) pts/m.exec(info);
+    const size = /^Page size:\s+([\d.]+) x ([\d.]+) pts/m.exec(info);
     const width = size ? Number(size[1]) : 0;
     const height = size ? Number(size[2]) : 0;
     if (pages !== cards.length || Math.abs(width - 283.465) > 1 || Math.abs(height - 425.197) > 1) {
@@ -153,7 +153,7 @@ export function extractCollagePages(pdf: Buffer): Buffer[] {
     const prefix = resolve(temp, 'page');
     writeFileSync(pdfPath, pdf);
     const info = execFileSync('pdfinfo', [pdfPath], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000 });
-    const pageCount = Number(/^Pages:\\s+(\\d+)/m.exec(info)?.[1] ?? 0);
+    const pageCount = Number(/^Pages:\s+(\d+)/m.exec(info)?.[1] ?? 0);
     if (!Number.isSafeInteger(pageCount) || pageCount < 1) throw new Error('COLLAGE_PDF_PAGE_COUNT_INVALID');
     execFileSync('pdftoppm', ['-jpeg', '-r', '150', '-jpegopt', 'quality=94', '-f', '1', '-l', String(pageCount), pdfPath, prefix], {
       stdio: 'pipe', timeout: 120_000, maxBuffer: 16 * 1024 * 1024,
