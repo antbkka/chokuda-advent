@@ -53,18 +53,18 @@ export function AppHeader({ cityId, preview = false }: { cityId: CityId; preview
   return <header className="glass-header"><div className="header-inner">
     <Link className="brand-lockup" to={preview ? '/preview/calendar' : `/${cityId}`} aria-label={t('appName')}><span className="brand-mark"><Snowflake size={20} strokeWidth={1.6} /></span><span><strong>{t('appName')}</strong><small>{cityLabel(cityId, useUiStore.getState().language)}</small></span></Link>
     {preview && <Chip tone="accent">{t('previewMode')}</Chip>}
-    <div className="header-actions">
+    {user?.role !== 'organizer' && <div className="header-actions">
       <button className="header-account" type="button" onClick={() => navigate(preview ? '/preview/partner' : `/${cityId}/partner`)} aria-label={t('profile')}>
         <Avatar name={user?.name ?? t('profile')} image={user?.photoUrl} size="sm" />
         <span className="header-account__name">{user?.name ?? t('profile')}</span>
       </button>
-    </div>
+    </div>}
   </div>
   <nav className="desktop-top-nav" aria-label="Primary">{[
     { path: preview ? '/preview/calendar' : `/${cityId}`, label: t('calendar'), icon: <CalendarDays size={16} /> },
     { path: preview ? '/preview/admin' : `/${cityId}/admin`, label: t('admin'), icon: <CircleUserRound size={16} /> },
     { path: preview ? '/preview/partner' : `/${cityId}/partner`, label: t('partner'), icon: <Avatar name={user?.name ?? 'P'} image={user?.photoUrl} size="sm" /> },
-  ].filter((item) => item.label !== t('admin') || user?.role === 'organizer').map((item) => <Link key={item.path} className={location.pathname === item.path ? 'is-active' : ''} to={item.path}>{item.icon}{item.label}</Link>)}</nav>
+  ].filter((item) => item.label === t('calendar') || (item.label === t('admin') && user?.role === 'organizer') || (item.label === t('partner') && user?.role === 'partner')).map((item) => <Link key={item.path} className={location.pathname === item.path ? 'is-active' : ''} to={item.path}>{item.icon}{item.label}</Link>)}</nav>
   </header>;
 }
 
