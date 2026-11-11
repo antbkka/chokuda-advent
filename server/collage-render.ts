@@ -16,8 +16,6 @@ const templateRoot = resolve(projectRoot, 'server/templates/collage');
 // On Windows, `convert.exe` is a built-in disk utility, not ImageMagick.
 // ImageMagick's Windows entry point is `magick`; Linux packages expose `convert`.
 const convertPath = process.env.IMAGEMAGICK_CONVERT_PATH ?? process.env.IMAGEMAGICK_CONVERT ?? (process.platform === 'win32' ? 'magick' : 'convert');
-const PAGE_WIDTH_PT = 100 * 72 / 25.4;
-const PAGE_HEIGHT_PT = 150 * 72 / 25.4;
 
 function escapeXml(value: string) {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
@@ -83,46 +81,6 @@ export function extractCollagePages(pdf: Buffer): Buffer[] {
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
-}
-
-function makePdf(jpegs: Buffer[]) {
-  const objects: Buffer[] = [];
-  const add = (value: string | Buffer) => { objects.push(Buffer.isBuffer(value) ? value : Buffer.from(value, 'binary')); return objects.length; };
-  const catalogId = add('<< /Type /Catalog /Pages 2 0 R >>');
-  const pageIds: number[] = [];
-  const kids: string[] = [];
-  // Reserve the pages tree before appending page resources.
-  const pagesId = add('');
-  for (const jpeg of jpegs) {
-    const imageId = add(Buffer.concat([
-      Buffer.from(`<< /Type /XObject /Subtype /Image /Width 1181 /Height 1772 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`, 'binary'),
-      jpeg,
-      Buffer.from('\nendstream', 'binary'),
-    ]));
-    const content = Buffer.from(`q ${PAGE_WIDTH_PT.toFixed(4)} 0 0 ${PAGE_HEIGHT_PT.toFixed(4)} 0 0 cm /Im0 Do Q`, 'ascii');
-    const contentId = add(Buffer.concat([
-      Buffer.from(`<< /Length ${content.length} >>\nstream\n`, 'binary'), content, Buffer.from('\nendstream', 'binary'),
-    ]));
-    const pageId = add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${PAGE_WIDTH_PT.toFixed(4)} ${PAGE_HEIGHT_PT.toFixed(4)}] /Resources << /XObject << /Im0 ${imageId} 0 R >> >> /Contents ${contentId} 0 R >>`);
-    pageIds.push(pageId);
-    kids.push(`${pageId} 0 R`);
-  }
-  objects[pagesId - 1] = Buffer.from(`<< /Type /Pages /Count ${pageIds.length} /Kids [${kids.join(' ')}] >>`, 'binary');
-
-  const chunks: Buffer[] = [Buffer.from('%PDF-1.4\n%âãÏÓ\n', 'binary')];
-  const offsets = [0];
-  let length = chunks[0].length;
-  objects.forEach((object, index) => {
-    offsets.push(length);
-    const wrapped = Buffer.concat([Buffer.from(`${index + 1} 0 obj\n`, 'binary'), object, Buffer.from('\nendobj\n', 'binary')]);
-    chunks.push(wrapped);
-    length += wrapped.length;
-  });
-  const xrefOffset = length;
-  const xref = [`xref\n0 ${objects.length + 1}\n`, '0000000000 65535 f \n', ...offsets.slice(1).map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`)].join('');
-  chunks.push(Buffer.from(xref, 'binary'));
-  chunks.push(Buffer.from(`trailer\n<< /Size ${objects.length + 1} /Root ${catalogId} 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`, 'binary'));
-  return Buffer.concat(chunks);
 }
 
 /** Creates a print-ready vector PDF: SVG text/artwork stay vector; source photos stay embedded at original resolution. */
