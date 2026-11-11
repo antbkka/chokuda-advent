@@ -233,7 +233,12 @@ function createCollagesForCity(cityId: string, onlyUserId?: number, cleanupOrigi
       ORDER BY t.door, p.created_at, p.id`).all(cityId, user.user_id) as { id: number; storage_path: string; title: string; door: number; opens_at: string }[];
     if (!rows.length) continue;
 
-    const sourceHash = createHash('sha256').update(`CHOKUDA_PRINT_PDF_V1:${JSON.stringify(rows)}`).digest('hex');
+    // Include the exact city SVG in the cache key. Otherwise existing PDFs survive
+    // template deployments and the server keeps returning the previous layout.
+    const templatePath = resolve(process.cwd(), 'server/templates/collage', `${cityId}.svg`);
+    if (!existsSync(templatePath)) throw new Error(`COLLAGE_TEMPLATE_NOT_FOUND:${cityId}`);
+    const templateHash = createHash('sha256').update(readFileSync(templatePath)).digest('hex');
+    const sourceHash = createHash('sha256').update(`CHOKUDA_PRINT_PDF_V2:${templateHash}:${JSON.stringify(rows)}`).digest('hex');
     const isPreview = cleanupOriginals ? 0 : 1;
     const current = db.prepare('SELECT id, storage_path FROM collages WHERE city_id = ? AND user_id = ? AND source_hash = ? AND is_preview = ?').get(cityId, user.user_id, sourceHash, isPreview) as { id: number; storage_path: string } | undefined;
     if (current && existsSync(resolve(root, current.storage_path))) {
