@@ -78,7 +78,6 @@ export function extractCollagePages(pdf: Buffer): Buffer[] {
       return readFileSync(pagePath);
     });
   } finally {
-    rmSync(assembledPath, { force: true });
     rmSync(temp, { recursive: true, force: true });
   }
 }
@@ -120,6 +119,7 @@ export function renderCollagePdf(cards: CollageCardInput[], outputPath: string) 
     renameSync(assembledPath, outputPath);
     return { pages, bytes: savedPdf.length };
   } finally {
+    rmSync(assembledPath, { force: true });
     rmSync(temp, { recursive: true, force: true });
   }
 }
