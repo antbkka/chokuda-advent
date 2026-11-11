@@ -42,21 +42,6 @@ function bot(city: string, fail = false) {
     return { message_id: sent.length };
   };
   return { telegram: { sendMessage, sendPhoto, sendDocument } };
-  return {
-    telegram: {
-      sendMessage: async () => ({ message_id: 1 }),
-      sendPhoto: async (chatId: string, _photo: { source: Buffer; filename?: string } | { url: string }, extra?: Record<string, unknown>) => {
-        if (fail) throw new Error('MOCK_TELEGRAM_FAILURE');
-        sent.push({ city, chatId, extra });
-        return { message_id: sent.length };
-      },
-      sendDocument: async (chatId: string, _document: { source: Buffer; filename?: string }, extra?: Record<string, unknown>) => {
-        if (fail) throw new Error('MOCK_TELEGRAM_FAILURE');
-        sent.push({ city, chatId, extra });
-        return { message_id: sent.length };
-      },
-    },
-  };
 }
 
 function count(sql: string, ...params: (string | number | null)[]) {
