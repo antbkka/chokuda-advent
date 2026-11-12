@@ -135,11 +135,6 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
       </div>}
     </section>
 
-    <footer className="developer-credit" aria-label="Информация о разработчике">
-      <span>Разработано и поддерживается Даниилом</span>
-      <a href="https://t.me/antbkka_dev" target="_blank" rel="noopener noreferrer">@antbkka_dev</a>
-    </footer>
-
   </main><MobileNav cityId={cityId} preview={preview} />
 
     <BottomSheet open={Boolean(selected)} onOpenChange={(open) => { if (!open) { setSelected(null); setQr(null); } }} title={selected?.title ?? t('gift')} description={selected ? `${t('day')} ${String(selected.door).padStart(2, '0')} · ${selected.partner_name ?? cityName}` : undefined}>
