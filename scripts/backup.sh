@@ -20,7 +20,7 @@ fi
 
 restart_app() {
   if [[ "$WAS_STOPPED" -eq 1 ]]; then
-    docker compose -f "$PROJECT_DIR/docker-compose.yml" start chokuda >/dev/null
+    docker compose -f "$PROJECT_DIR/docker-compose.yml" start chokuda chokuda-api2 >/dev/null
   fi
 }
 cleanup() {
@@ -35,7 +35,7 @@ docker volume inspect "$VOLUME_NAME" >/dev/null
 docker image inspect alpine:3.20 >/dev/null 2>&1 || docker pull alpine:3.20
 
 # A clean stop makes SQLite WAL and uploaded files a consistent point-in-time snapshot.
-docker compose stop chokuda
+docker compose stop chokuda chokuda-api2
 WAS_STOPPED=1
 
 docker run --rm \
@@ -50,7 +50,7 @@ mv "$TEMP_ARCHIVE" "$ARCHIVE"
 sha256sum "$ARCHIVE" > "$ARCHIVE.sha256"
 chmod 600 "$ARCHIVE" "$ARCHIVE.sha256"
 
-docker compose start chokuda
+docker compose start chokuda chokuda-api2
 WAS_STOPPED=0
 for attempt in $(seq 1 36); do
   if curl --fail --silent http://127.0.0.1:8080/api/health >/dev/null; then
