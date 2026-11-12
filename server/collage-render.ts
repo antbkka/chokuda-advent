@@ -130,7 +130,7 @@ export function renderCollagePdf(cards: CollageCardInput[], outputPath: string) 
     const savedPdf = readFileSync(assembledPath);
     if (savedPdf.subarray(0, 5).toString('ascii') !== '%PDF-') throw new Error('COLLAGE_PDF_FILE_INVALID');
     const info = execFileSync('pdfinfo', [assembledPath], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000 });
-    const pages = Number(/^Pages:\\s+(\\d+)/m.exec(info)?.[1] ?? 0);
+    const pages = Number(/^Pages:\s+(\d+)/m.exec(info)?.[1] ?? 0);
     const size = /^Page size:\s+([\d.]+) x ([\d.]+) pts/m.exec(info);
     const width = size ? Number(size[1]) : 0;
     const height = size ? Number(size[2]) : 0;

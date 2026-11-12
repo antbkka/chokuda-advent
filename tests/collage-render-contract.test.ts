@@ -19,6 +19,8 @@ test('collage renderer uses Chromium and validates merged PDF pages', () => {
     if (marker === 'const pages = Number(/^Pages:') continue;
     assert.ok(renderer.includes(marker), `renderer is missing ${marker}`);
   }
+  assert.ok(renderer.includes(String.raw`const pages = Number(/^Pages:\s+(\d+)/m.exec(info)`), 'merged PDF page count must parse pdfinfo output');
+  assert.ok(!renderer.includes(String.raw`const pages = Number(/^Pages:\\s+(\\d+)/m.exec(info)`), 'merged PDF page count must not match a literal backslash');
   assert.match(dockerfile, /chromium poppler-utils/);
 });
 
