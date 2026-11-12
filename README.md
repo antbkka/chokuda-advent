@@ -90,13 +90,13 @@ The admin workspace separates partners from administrators. Only the four Telegr
 
 ### Коллажи: скачивание из Telegram Mini App
 
-Итоговый фотоколлаж формируется 31 декабря в 12:00 по московскому времени как один PDF на участника; каждая принятая фотография становится отдельной страницей 100×150 мм (300 dpi). Исходные фотографии удаляются только после успешного сохранения PDF, а PDF автоматически удаляется через 30 дней. Для рендера в Docker используются ImageMagick + librsvg и встроенные шрифты CHOKUDA.
+Итоговый фотоколлаж формируется 31 декабря в 12:00 по московскому времени как один PDF на участника; каждая принятая фотография становится отдельной страницей 100×150 мм (300 dpi). Исходные фотографии удаляются только после успешного сохранения PDF, а PDF автоматически удаляется через 30 дней. PDF рендерится headless Chromium из городского SVG-шаблона со встроенными шрифтами CHOKUDA. Poppler (`pdfinfo`, `pdfunite`, `pdftoppm`) проверяет, собирает и подготавливает страницы для предпросмотра.
 
 Для штатного скачивания используется `Telegram.WebApp.downloadFile` (Bot API 8.0+). Сервер отдаёт временную подписанную HTTPS-ссылку со сроком действия 5 минут и заголовками `Content-Disposition` и `Access-Control-Allow-Origin`. Для подписи можно задать отдельный `COLLAGE_DOWNLOAD_SECRET`; если он не задан, используется токен соответствующего городского бота. В production обязательно задайте `PUBLIC_APP_URL` с HTTPS.
 
 ## Collage PDF export
 
-The final artifact is one multi-page PDF per participant. Every accepted photo becomes a separate 100×150 mm page rendered at 300 dpi from the city-specific SVG template. ImageMagick + librsvg rasterize the SVG pages, and the server assembles the JPEG pages into a print-sized PDF.
+The final artifact is one multi-page PDF per participant. Every accepted photo becomes a separate 100×150 mm page printed from the city-specific SVG template by headless Chromium. Poppler validates page dimensions, combines the pages into one PDF, and rasterizes pages only for in-app previews.
 
 - Delivery is scheduled for December 31 at 12:00 in each city's configured timezone.
 - Original uploads are deleted only after the PDF is rendered and its database record is saved.
