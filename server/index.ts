@@ -550,6 +550,13 @@ app.post('/api/offers/:offerId/claim', requireUser, asyncHandler(async (req, res
   const partner = db.prepare('SELECT short_code FROM partners WHERE id = ?').get(offer.partner_id) as { short_code?: string | null } | undefined;
   if (offer.redemption_format === 'text' && !partner?.short_code) return res.status(409).json({ error: 'Для текстового кода администратор должен назначить короткое имя партнёра.' });
   try {
+    // Prepare the QR before opening the SQLite write transaction. If rendering fails,
+    // no new coupon is committed without a QR that the participant can actually use.
+    const beforeTransaction = offer.redemption_format === 'text' ? undefined
+      : db.prepare('SELECT public_id FROM coupons WHERE offer_id = ? AND user_id = ?').get(offer.id, userId) as { public_id: string } | undefined;
+    const qrValue = beforeTransaction?.public_id ?? publicId;
+    const preparedQr = offer.redemption_format === 'text' ? null : await generateQr(qrValue);
+
     db.exec('BEGIN IMMEDIATE');
     const existing = db.prepare('SELECT public_id FROM coupons WHERE offer_id = ? AND user_id = ?').get(offer.id, userId) as { public_id: string } | undefined;
     let id = existing?.public_id;
@@ -573,8 +580,10 @@ app.post('/api/offers/:offerId/claim', requireUser, asyncHandler(async (req, res
     const row = db.prepare('SELECT redemption_code FROM coupons WHERE public_id = ?').get(id) as { redemption_code?: string | null } | undefined;
     db.exec('COMMIT');
 
-    // QR generation happens outside the SQLite write transaction.
-    const qr = offer.redemption_format === 'text' ? null : await generateQr(id);
+    // A concurrent request may have claimed the offer between the preflight read
+    // and BEGIN IMMEDIATE. In that rare case, render the QR for the winning coupon.
+    const qr = offer.redemption_format === 'text' ? null
+      : id === qrValue ? preparedQr : await generateQr(id);
 
     res.status(201).json({ id, qr, redemptionCode: row?.redemption_code ?? null, redemptionFormat: offer.redemption_format ?? 'qr' });
   } catch (error) {
