@@ -8,7 +8,6 @@ import './styles/components.css';
 import './styles/pages.css';
 import './styles/boxes.css';
 import './styles/brand.css';
-import './styles/developer-credit.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
