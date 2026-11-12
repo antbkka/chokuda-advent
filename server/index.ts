@@ -1,9 +1,10 @@
 import 'dotenv/config';
 import express from 'express';
+import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import type { SQLInputValue } from 'node:sqlite';
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { resolve } from 'node:path';
-import { mkdirSync, writeFileSync, readFileSync, unlinkSync } from 'node:fs';
+import { mkdirSync, readdirSync, renameSync, statSync, writeFileSync, readFileSync, unlinkSync } from 'node:fs';
 import QRCode from 'qrcode';
 import { createSession, db, ensureUser, hashSessionToken } from './db.js';
 import { validateTelegramInitData } from './telegram-auth.js';
@@ -15,8 +16,139 @@ import { createStaffModerationNotification, getUserNotifications, markUserNotifi
 import { createPartnerInvitation } from './invitations.js';
 import { createCollageDownloadToken, verifyCollageDownloadToken, type CollageDownloadPurpose } from './collage-download.js';
 import { extractCollagePages } from './collage-render.js';
+import { startStorageReportScheduler, stopStorageReportScheduler } from './storage-report.js';
+
 
 const app = express();
+
+// API responses must never be cached by browsers or Telegram WebViews.
+app.set('etag', false);
+app.use('/api', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  next();
+});
+
+type CalendarTimingStage = 'auth' | 'city' | 'offersSql' | 'tasksSql' | 'transform' | 'json';
+
+type CalendarTimingStat = {
+  count: number;
+  totalMs: number;
+  maxMs: number;
+};
+
+const calendarTimingStats: Record<CalendarTimingStage, CalendarTimingStat> = {
+  auth: { count: 0, totalMs: 0, maxMs: 0 },
+  city: { count: 0, totalMs: 0, maxMs: 0 },
+  offersSql: { count: 0, totalMs: 0, maxMs: 0 },
+  tasksSql: { count: 0, totalMs: 0, maxMs: 0 },
+  transform: { count: 0, totalMs: 0, maxMs: 0 },
+  json: { count: 0, totalMs: 0, maxMs: 0 },
+};
+
+function recordCalendarTiming(stage: CalendarTimingStage, elapsedMs: number) {
+  if (process.env.LOAD_DIAGNOSTICS !== '1') return;
+
+  const stat = calendarTimingStats[stage];
+  stat.count++;
+  stat.totalMs += elapsedMs;
+  stat.maxMs = Math.max(stat.maxMs, elapsedMs);
+}
+
+// Временная диагностика производительности. Включается только через LOAD_DIAGNOSTICS=1.
+if (process.env.LOAD_DIAGNOSTICS === '1') {
+  const delay = monitorEventLoopDelay({ resolution: 20 });
+  delay.enable();
+
+  let activeRequests = 0;
+  let completedRequests = 0;
+  let totalResponseMs = 0;
+  let maxResponseMs = 0;
+
+  let previousCpu = process.cpuUsage();
+  let previousTime = performance.now();
+  let previousElu = performance.eventLoopUtilization();
+
+  app.use((req, res, next) => {
+    activeRequests++;
+    const startedAt = performance.now();
+    let counted = false;
+
+    const finish = () => {
+      if (counted) return;
+      counted = true;
+      activeRequests = Math.max(0, activeRequests - 1);
+
+      if (res.writableFinished) {
+        const duration = performance.now() - startedAt;
+        completedRequests++;
+        totalResponseMs += duration;
+        maxResponseMs = Math.max(maxResponseMs, duration);
+      }
+    };
+
+    res.once('finish', finish);
+    res.once('close', finish);
+    next();
+  });
+
+  const diagnosticsTimer = setInterval(() => {
+    const now = performance.now();
+    const intervalMs = now - previousTime;
+    const cpu = process.cpuUsage(previousCpu);
+    const cpuMs = (cpu.user + cpu.system) / 1000;
+    const elu = performance.eventLoopUtilization(previousElu);
+
+    const memory = process.memoryUsage();
+
+    console.info('[LOAD_DIAGNOSTICS]', JSON.stringify({
+      intervalMs: Math.round(intervalMs),
+      calendarStages: Object.fromEntries(
+        Object.entries(calendarTimingStats).map(([stage, stats]) => [
+          stage,
+          {
+            count: stats.count,
+            avgMs: stats.count ? Math.round(stats.totalMs / stats.count * 100) / 100 : 0,
+            maxMs: Math.round(stats.maxMs * 100) / 100
+          }
+        ])
+      ),
+      activeRequests,
+      completedRequests,
+      responseAvgMs: completedRequests
+        ? Math.round(totalResponseMs / completedRequests * 10) / 10
+        : 0,
+      responseMaxMs: Math.round(maxResponseMs * 10) / 10,
+      eventLoopUtilization: Math.round(elu.utilization * 1000) / 1000,
+      eventLoopDelayMs: {
+        p50: Math.round(delay.percentile(50) / 1e6 * 10) / 10,
+        p95: Math.round(delay.percentile(95) / 1e6 * 10) / 10,
+        p99: Math.round(delay.percentile(99) / 1e6 * 10) / 10,
+        max: Math.round(delay.max / 1e6 * 10) / 10
+      },
+      processCpuPercentOfOneCore: Math.round(cpuMs / intervalMs * 1000) / 10,
+      rssMiB: Math.round(memory.rss / 1048576 * 10) / 10,
+      heapUsedMiB: Math.round(memory.heapUsed / 1048576 * 10) / 10
+    }));
+
+    previousCpu = process.cpuUsage();
+    previousTime = now;
+    previousElu = performance.eventLoopUtilization();
+    completedRequests = 0;
+    totalResponseMs = 0;
+    maxResponseMs = 0;
+    for (const stats of Object.values(calendarTimingStats)) {
+      stats.count = 0;
+      stats.totalMs = 0;
+      stats.maxMs = 0;
+    }
+    delay.reset();
+  }, 10000);
+
+  diagnosticsTimer.unref();
+}
+
 type AsyncHandler = (req: express.Request, res: express.Response, next: express.NextFunction) => Promise<unknown>;
 const asyncHandler = (handler: AsyncHandler): express.RequestHandler => (req, res, next) => {
   void handler(req, res, next).catch(next);
@@ -42,6 +174,41 @@ type City = { id: string; name: string };
 type Partner = { id: number; city_id: string; name: string; username: string; role: string; telegram_id?: string | null; is_superadmin?: number; active?: number; short_code?: string | null; status?: string };
 type Offer = { id: number; city_id: string; door: number; title: string; description: string; terms: string; image_url: string | null; partner_id: number | null; opens_at: string; expires_at: string | null; max_claims: number | null; active: number; box_type?: string; animation_type?: string; redemption_format?: 'qr' | 'text'; redemption_code?: string | null };
 type Session = { principal_type: 'user' | 'partner'; principal_id: number; city_id: string; expires_at: string };
+
+const cityByIdStatement = db.prepare(
+  'SELECT id, name FROM cities WHERE id = ?'
+);
+
+const userSessionStatement = db.prepare(`
+  SELECT u.id, u.telegram_id
+  FROM sessions s
+  JOIN users u ON u.id = s.principal_id
+  WHERE s.token_hash = ?
+    AND s.city_id = ?
+    AND s.principal_type = 'user'
+    AND s.expires_at > ?
+`);
+
+const calendarOffersStatement = db.prepare(`
+  SELECT o.id, o.door, o.title, o.description, o.terms, o.image_url, o.box_type, o.animation_type, o.redemption_format,
+    o.opens_at, o.expires_at, c.public_id, c.redemption_code, c.status AS coupon_status,
+    t.id AS holiday_task_id, t.type AS holiday_task_type, t.title AS holiday_task_title,
+    t.description AS holiday_task_description, t.max_photos AS holiday_task_max_photos
+  FROM offers o
+  LEFT JOIN coupons c ON c.offer_id = o.id AND c.user_id = ?
+  LEFT JOIN advent_tasks t ON t.city_id = o.city_id AND t.door = o.door AND t.active = 1
+  WHERE o.city_id = ? AND (o.active = 1 OR c.id IS NOT NULL)
+  ORDER BY o.door
+`);
+
+const calendarHolidayTasksStatement = db.prepare(`
+  SELECT id, door, type, title, description, max_photos
+  FROM advent_tasks
+  WHERE city_id = ? AND active = 1 AND door <= 24
+    AND datetime(opens_at) <= datetime('now')
+    AND (closes_at IS NULL OR datetime(closes_at) >= datetime('now'))
+  ORDER BY door
+`);
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'tg-mini-app-advent-api' }));
 app.get('/api/public/city/:cityId', (req, res) => {
@@ -74,7 +241,7 @@ function cookieToken(req: express.Request, cityId: string) {
 
 function findSession(req: express.Request) {
   const cityId = req.header('x-advent-city');
-  if (!cityId || !cityExists(cityId)) return undefined;
+  if (!cityId) return undefined;
   const token = cookieToken(req, cityId);
   if (!token) return undefined;
   return db.prepare('SELECT principal_type, principal_id, city_id, expires_at FROM sessions WHERE token_hash = ? AND city_id = ? AND expires_at > ?')
@@ -92,7 +259,7 @@ function clearSessionCookie(res: express.Response, cityId: string) {
 }
 
 function cityExists(cityId: string): City | undefined {
-  return db.prepare('SELECT id, name FROM cities WHERE id = ?').get(cityId) as City | undefined;
+  return cityByIdStatement.get(cityId) as City | undefined;
 }
 
 function configuredSuperAdmins(cityId: string) {
@@ -132,9 +299,7 @@ function partnerHasAccess(partner: Pick<Partner, 'active' | 'status'> | undefine
   return Boolean(partner?.active && (partner.status ?? 'active') === 'active');
 }
 
-function resolveTelegramPartner(req: express.Request, res: express.Response, cityId: string) {
-  const telegramUser = validateTelegramInitData(req);
-  if (!telegramUser) return undefined;
+function resolveTelegramPartner(req: express.Request, res: express.Response, cityId: string, telegramUser: NonNullable<ReturnType<typeof validateTelegramInitData>>) {
   const telegramId = String(telegramUser.id);
   const isSuperadmin = configuredSuperAdmins(cityId).has(telegramId);
   let partner = db.prepare("SELECT id, city_id, name, username, role, telegram_id, is_superadmin, active, COALESCE(status, 'active') AS status FROM partners WHERE city_id = ? AND telegram_id = ?")
@@ -159,9 +324,7 @@ function resolveTelegramPartner(req: express.Request, res: express.Response, cit
   return partner;
 }
 
-function resolveTelegramUser(req: express.Request, res: express.Response, cityId: string) {
-  const telegramUser = validateTelegramInitData(req);
-  if (!telegramUser || !cityExists(cityId)) return undefined;
+function resolveTelegramUser(req: express.Request, res: express.Response, cityId: string, telegramUser: NonNullable<ReturnType<typeof validateTelegramInitData>>) {
   const telegramId = `${cityId}:${telegramUser.id}`;
   const user = ensureUser(telegramId, telegramUser.first_name);
   const current = findSession(req);
@@ -179,17 +342,27 @@ function requireUser(req: express.Request, res: express.Response, next: express.
   if (cityId && !req.header('x-advent-city')) req.headers['x-advent-city'] = cityId;
   if (initData) {
     if (!cityId || !cityExists(cityId)) return res.status(400).json({ error: 'Не удалось определить город.' });
+    const telegramUser = validateTelegramInitData(req);
+    if (!telegramUser) return res.status(401).json({ error: 'Не удалось проверить данные Telegram. Откройте Mini App из бота.' });
     // Staff identities must never be silently provisioned as participant accounts.
-    if (resolveTelegramPartner(req, res, cityId)) return res.status(403).json({ error: 'Этот аккаунт использует административный или партнёрский кабинет.' });
-    const user = resolveTelegramUser(req, res, cityId);
+    if (resolveTelegramPartner(req, res, cityId, telegramUser)) return res.status(403).json({ error: 'Этот аккаунт использует административный или партнёрский кабинет.' });
+    const user = resolveTelegramUser(req, res, cityId, telegramUser);
     if (!user) return res.status(401).json({ error: 'Не удалось проверить данные Telegram. Откройте Mini App из бота.' });
     res.locals.user = { id: user.id };
     return next();
   }
-  const session = findSession(req);
-  if (session?.principal_type === 'user' && session.city_id === req.header('x-advent-city')) {
-    const user = db.prepare('SELECT id, telegram_id FROM users WHERE id = ?').get(session.principal_id) as { id: number; telegram_id: string } | undefined;
-    if (user) { res.locals.user = user; return next(); }
+  const sessionToken = cityId ? cookieToken(req, cityId) : undefined;
+  if (cityId && sessionToken) {
+    const user = userSessionStatement.get(
+      hashSessionToken(sessionToken),
+      cityId,
+      new Date().toISOString()
+    ) as { id: number; telegram_id: string } | undefined;
+
+    if (user) {
+      res.locals.user = user;
+      return next();
+    }
   }
   return res.status(401).json({ error: 'Откройте приложение из Telegram.' });
 }
@@ -199,13 +372,15 @@ function requireNotificationAccess(req: express.Request, res: express.Response, 
   const initData = req.header('x-telegram-init-data');
   if (!cityId || !cityExists(cityId)) return res.status(400).json({ error: 'Не удалось определить город.' });
   if (initData) {
-    const partner = resolveTelegramPartner(req, res, cityId);
+    const telegramUser = validateTelegramInitData(req);
+    if (!telegramUser) return res.status(401).json({ error: 'Откройте приложение из Telegram.' });
+    const partner = resolveTelegramPartner(req, res, cityId, telegramUser);
     if (partner?.role === 'organizer' && partner.telegram_id) {
       const staffUser = ensureUser(`${cityId}:${partner.telegram_id}`, partner.name);
       res.locals.user = { id: staffUser.id };
       return next();
     }
-    const user = resolveTelegramUser(req, res, cityId);
+    const user = resolveTelegramUser(req, res, cityId, telegramUser);
     if (!user) return res.status(401).json({ error: 'Откройте приложение из Telegram.' });
     res.locals.user = { id: user.id };
     return next();
@@ -228,16 +403,13 @@ function requirePartner(req: express.Request, res: express.Response, next: expre
   const initData = req.header('x-telegram-init-data');
   if (initData) {
     if (!cityId || !cityExists(cityId)) return res.status(400).json({ error: 'Не удалось определить город.' });
-    const telegramPartner = resolveTelegramPartner(req, res, cityId);
+    const telegramUser = validateTelegramInitData(req);
+    const telegramPartner = telegramUser ? resolveTelegramPartner(req, res, cityId, telegramUser) : undefined;
     if (!telegramPartner) return res.status(403).json({ error: 'У этого Telegram-аккаунта нет доступа к кабинету.' });
     res.locals.partner = telegramPartner;
     return next();
   }
-  let session = findSession(req);
-  if (session?.principal_type !== 'partner' && cityId && cityExists(cityId)) {
-    const telegramPartner = resolveTelegramPartner(req, res, cityId);
-    if (telegramPartner) { res.locals.partner = telegramPartner; return next(); }
-  }
+  const session = findSession(req);
   if (session?.principal_type !== 'partner' || session.city_id !== cityId) return res.status(401).json({ error: 'Откройте кабинет из Telegram или войдите в кабинет этого города.' });
   const partner = db.prepare("SELECT id, city_id, name, username, role, telegram_id, is_superadmin, active, COALESCE(status, 'active') AS status FROM partners WHERE id = ?").get(session.principal_id) as Partner | undefined;
   if (!partnerHasAccess(partner)) return res.status(401).json({ error: 'Доступ отключён.' });
@@ -258,9 +430,9 @@ app.get('/api/auth/session', (req, res) => {
     if (initData) {
       const telegramUser = validateTelegramInitData(req);
       if (!telegramUser) return res.status(401).json({ error: 'Не удалось проверить данные Telegram. Откройте Mini App из бота.' });
-      const telegramPartner = resolveTelegramPartner(req, res, cityId);
+      const telegramPartner = resolveTelegramPartner(req, res, cityId, telegramUser);
       if (telegramPartner) return res.json({ authenticated: true, kind: 'partner', cityId, access: { calendar: true, partner: true, organizer: telegramPartner.role === 'organizer', superadmin: Boolean(telegramPartner.is_superadmin) }, partner: { id: telegramPartner.id, cityId, name: telegramPartner.name, role: telegramPartner.role, isSuperadmin: Boolean(telegramPartner.is_superadmin), photoUrl: telegramUser.photo_url ?? null } });
-      const user = resolveTelegramUser(req, res, cityId)!;
+      const user = resolveTelegramUser(req, res, cityId, telegramUser)!;
       return res.json({ authenticated: true, kind: 'user', cityId, access: { calendar: true, partner: false, organizer: false, superadmin: false }, user: { id: user.id, name: user.first_name, photoUrl: telegramUser.photo_url ?? null } });
     }
   }
@@ -284,26 +456,83 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ authenticated: false });
 });
 
-app.get('/api/calendar/:cityId', requireUser, (req, res) => {
-  const city = cityExists(req.params.cityId);
-  if (!city) return res.status(404).json({ error: 'Город не найден.' });
-  if (city.id !== req.header('x-advent-city')) return res.status(403).json({ error: 'Откройте календарь своего города.' });
-  const userId = res.locals.user.id as number;
-  const offers = db.prepare(`SELECT o.id, o.door, o.title, o.description, o.terms, o.image_url, o.box_type, o.animation_type, o.redemption_format,
-      o.opens_at, o.expires_at, c.public_id, c.redemption_code, c.status AS coupon_status,
-      t.id AS holiday_task_id, t.type AS holiday_task_type, t.title AS holiday_task_title, t.description AS holiday_task_description, t.max_photos AS holiday_task_max_photos
-    FROM offers o LEFT JOIN coupons c ON c.offer_id = o.id AND c.user_id = ?
-    LEFT JOIN advent_tasks t ON t.city_id = o.city_id AND t.door = o.door AND t.active = 1
-    WHERE o.city_id = ? AND (o.active = 1 OR c.id IS NOT NULL) ORDER BY o.door`).all(userId, city.id) as (Offer & { public_id?: string; coupon_status?: string; holiday_task_id?: number; holiday_task_type?: 'wish' | 'photo'; holiday_task_title?: string; holiday_task_description?: string; holiday_task_max_photos?: number })[];
-  const holidayTasks = db.prepare(`SELECT id, door, type, title, description, max_photos FROM advent_tasks WHERE city_id = ? AND active = 1 AND door <= 24 AND datetime(opens_at) <= datetime('now') AND (closes_at IS NULL OR datetime(closes_at) >= datetime('now')) ORDER BY door`).all(city.id);
-  res.json({ city, doors: Math.min(24, Number(process.env.CALENDAR_DOORS ?? 24)), holidayTasks, offers: offers.filter((offer) => offer.door <= 24).map((offer) => ({
-    ...offer,
-    holidayTask: offer.holiday_task_id ? { id: offer.holiday_task_id, type: offer.holiday_task_type, title: offer.holiday_task_title, description: offer.holiday_task_description, maxPhotos: offer.holiday_task_max_photos } : null,
-    expired: Boolean(offer.expires_at && Date.now() > Date.parse(offer.expires_at)),
-    available: Date.now() >= Date.parse(offer.opens_at) && (!offer.expires_at || Date.now() <= Date.parse(offer.expires_at)),
-    coupon: offer.public_id ? { id: offer.public_id, status: offer.coupon_status, redemptionCode: offer.redemption_code ?? null } : null,
-  })) });
-});
+app.get('/api/calendar/:cityId',
+  (req, res, next) => {
+    const startedAt = performance.now();
+    let recorded = false;
+
+    const finish = () => {
+      if (recorded) return;
+      recorded = true;
+      recordCalendarTiming('auth', performance.now() - startedAt);
+    };
+
+    res.once('finish', finish);
+    res.once('close', finish);
+
+    requireUser(req, res, () => {
+      finish();
+      next();
+    });
+  },
+  (req, res) => {
+    const cityStartedAt = performance.now();
+    const city = cityExists(req.params.cityId);
+    recordCalendarTiming('city', performance.now() - cityStartedAt);
+
+    if (!city) return res.status(404).json({ error: 'Город не найден.' });
+    if (city.id !== req.header('x-advent-city')) return res.status(403).json({ error: 'Откройте календарь своего города.' });
+
+    const userId = res.locals.user.id as number;
+
+    const offersStartedAt = performance.now();
+    const offers = calendarOffersStatement.all(userId, city.id) as (Offer & {
+      public_id?: string;
+      coupon_status?: string;
+      holiday_task_id?: number;
+      holiday_task_type?: 'wish' | 'photo';
+      holiday_task_title?: string;
+      holiday_task_description?: string;
+      holiday_task_max_photos?: number;
+    })[];
+    recordCalendarTiming('offersSql', performance.now() - offersStartedAt);
+
+    const tasksStartedAt = performance.now();
+    const holidayTasks = calendarHolidayTasksStatement.all(city.id);
+    recordCalendarTiming('tasksSql', performance.now() - tasksStartedAt);
+
+    const transformStartedAt = performance.now();
+
+    const payload = {
+      city,
+      doors: Math.min(24, Number(process.env.CALENDAR_DOORS ?? 24)),
+      holidayTasks,
+      offers: offers.filter((offer) => offer.door <= 24).map((offer) => ({
+        ...offer,
+        holidayTask: offer.holiday_task_id ? {
+          id: offer.holiday_task_id,
+          type: offer.holiday_task_type,
+          title: offer.holiday_task_title,
+          description: offer.holiday_task_description,
+          maxPhotos: offer.holiday_task_max_photos
+        } : null,
+        expired: Boolean(offer.expires_at && Date.now() > Date.parse(offer.expires_at)),
+        available: Date.now() >= Date.parse(offer.opens_at) && (!offer.expires_at || Date.now() <= Date.parse(offer.expires_at)),
+        coupon: offer.public_id ? {
+          id: offer.public_id,
+          status: offer.coupon_status,
+          redemptionCode: offer.redemption_code ?? null
+        } : null,
+      }))
+    };
+
+    recordCalendarTiming('transform', performance.now() - transformStartedAt);
+
+    const jsonStartedAt = performance.now();
+    res.json(payload);
+    recordCalendarTiming('json', performance.now() - jsonStartedAt);
+  }
+);
 
 async function generateQr(value: string) {
   if (process.env.NODE_ENV === 'test' && process.env.TEST_FORCE_QR_ERROR === '1') throw new Error('TEST_QR_GENERATION_FAILURE');
@@ -342,8 +571,11 @@ app.post('/api/offers/:offerId/claim', requireUser, asyncHandler(async (req, res
       id = publicId;
     }
     const row = db.prepare('SELECT redemption_code FROM coupons WHERE public_id = ?').get(id) as { redemption_code?: string | null } | undefined;
-    const qr = offer.redemption_format === 'text' ? null : await generateQr(id);
     db.exec('COMMIT');
+
+    // QR generation happens outside the SQLite write transaction.
+    const qr = offer.redemption_format === 'text' ? null : await generateQr(id);
+
     res.status(201).json({ id, qr, redemptionCode: row?.redemption_code ?? null, redemptionFormat: offer.redemption_format ?? 'qr' });
   } catch (error) {
     try { db.exec('ROLLBACK'); } catch { /* no open transaction */ }
@@ -970,7 +1202,25 @@ app.post('/api/partner/holiday/collages/:id/send', requirePartner, requireOrgani
   }
 }));
 
-const pendingAdminExports = new Map<string, { data: Buffer; expiresAt: number }>();
+const adminExportDirectory = resolve(process.env.EXPORTS_PATH ?? './data/exports');
+const ADMIN_EXPORT_TTL_MS = 5 * 60 * 1000;
+
+function cleanupExpiredAdminExports() {
+  try {
+    const now = Date.now();
+    for (const name of readdirSync(adminExportDirectory)) {
+      if (!/^[a-f0-9]{64}(?:\.[a-f0-9]{16}\.claimed)?\.json$/.test(name)) continue;
+      const filePath = resolve(adminExportDirectory, name);
+      try {
+        if (now - statSync(filePath).mtimeMs > ADMIN_EXPORT_TTL_MS) unlinkSync(filePath);
+      } catch {
+        // Another API process may have claimed or deleted this file.
+      }
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+}
 
 app.post('/api/partner/export', requirePartner, requireOrganizer, (req, res) => {
   const payload = req.body?.payload;
@@ -978,22 +1228,48 @@ app.post('/api/partner/export', requirePartner, requireOrganizer, (req, res) => 
   let data: Buffer;
   try { data = Buffer.from(JSON.stringify(payload, null, 2), 'utf8'); } catch { return res.status(400).json({ error: 'Не удалось подготовить данные экспорта.' }); }
   if (!data.length || data.length > 8 * 1024 * 1024) return res.status(413).json({ error: 'Экспорт превышает допустимый размер 8 МБ.' });
+
+  mkdirSync(adminExportDirectory, { recursive: true });
+  cleanupExpiredAdminExports();
+
   const token = randomBytes(32).toString('hex');
-  const expiresAt = Date.now() + 5 * 60 * 1000;
-  pendingAdminExports.set(token, { data, expiresAt });
-  for (const [key, value] of pendingAdminExports) if (value.expiresAt <= Date.now()) pendingAdminExports.delete(key);
+  writeFileSync(resolve(adminExportDirectory, `${token}.json`), data, { flag: 'wx' });
   res.status(201).json({ url: `/api/partner/export/${token}` });
 });
 
 app.get('/api/partner/export/:token', (req, res) => {
   const token = req.params.token;
   if (!/^[a-f0-9]{64}$/.test(token)) return res.status(404).end();
-  const entry = pendingAdminExports.get(token);
-  pendingAdminExports.delete(token);
-  if (!entry || entry.expiresAt <= Date.now()) return res.status(404).json({ error: 'Ссылка на экспорт истекла. Создайте файл заново.' });
+
+  const sourcePath = resolve(adminExportDirectory, `${token}.json`);
+  const claimedPath = resolve(adminExportDirectory, `${token}.${randomBytes(8).toString('hex')}.claimed.json`);
+
+  try {
+    // Atomic claim: only one API process can rename the original file.
+    renameSync(sourcePath, claimedPath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return res.status(404).json({ error: 'Ссылка на экспорт истекла или уже использована. Создайте файл заново.' });
+    }
+    throw error;
+  }
+
+  let data: Buffer;
+  try {
+    if (Date.now() - statSync(claimedPath).mtimeMs > ADMIN_EXPORT_TTL_MS) {
+      unlinkSync(claimedPath);
+      return res.status(404).json({ error: 'Ссылка на экспорт истекла. Создайте файл заново.' });
+    }
+    data = readFileSync(claimedPath);
+    unlinkSync(claimedPath);
+  } catch (error) {
+    try { unlinkSync(claimedPath); } catch { /* already removed */ }
+    throw error;
+  }
+
   res.setHeader('Cache-Control', 'no-store, private');
   res.setHeader('Content-Disposition', 'attachment; filename="chokuda-export.json"');
-  res.type('application/json').send(entry.data);
+  res.type('application/json').send(data);
 });
 
 app.get('/api/partner/holiday/tasks', requirePartner, requireOrganizer, (req, res) => {
@@ -1060,6 +1336,7 @@ export const server = app.listen(port, host, () => {
     startCollageScheduler();
     startNotificationScheduler();
     startWishDeliveryScheduler();
+    startStorageReportScheduler();
   }
 });
 
@@ -1077,6 +1354,7 @@ export function shutdown(signal = 'manual') {
         console.info('HTTP server stopped');
       } else console.info('HTTP server was not running');
       stopWishDeliveryScheduler();
+      stopStorageReportScheduler();
       await stopTelegramBots();
       console.info('Telegram bots stopped');
       db.close();

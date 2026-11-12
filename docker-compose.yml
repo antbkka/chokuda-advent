@@ -1,5 +1,10 @@
 services:
   chokuda:
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
     build:
       context: .
       dockerfile: Dockerfile
@@ -8,20 +13,77 @@ services:
     restart: unless-stopped
     # tini as PID 1: forwards SIGTERM to Node and reaps ImageMagick child processes.
     init: true
+    ulimits:
+      nofile:
+        soft: 8192
+        hard: 8192
     env_file:
       - .env
     environment:
       NODE_ENV: production
+      RUN_DB_MIGRATIONS: "1"
       API_HOST: 0.0.0.0
       API_PORT: 3001
+      LOAD_DIAGNOSTICS: "1"
       DATABASE_PATH: /app/data/advent.sqlite
       PHOTO_STORAGE_PATH: /app/data/photos
       UPLOADS_PATH: /app/data/uploads
+      EXPORTS_PATH: /app/data/exports
       WEB_DIST_PATH: /app/dist
     expose:
       - "3001"
     volumes:
       - chokuda_data:/app/data
+      - ./data/storage-report.json:/app/storage-report.json:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    stop_grace_period: 20s
+
+  chokuda-api2:
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: chokuda:local
+    container_name: chokuda-api2
+    restart: unless-stopped
+    init: true
+    ulimits:
+      nofile:
+        soft: 8192
+        hard: 8192
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      RUN_DB_MIGRATIONS: "0"
+      DISABLE_TELEGRAM_BOTS: "1"
+      DISABLE_COLLAGE_SCHEDULER: "1"
+      DISABLE_NOTIFICATION_SCHEDULER: "1"
+      DISABLE_WISH_SCHEDULER: "1"
+      LOAD_DIAGNOSTICS: "0"
+      API_HOST: 0.0.0.0
+      API_PORT: 3001
+      DATABASE_PATH: /app/data/advent.sqlite
+      PHOTO_STORAGE_PATH: /app/data/photos
+      UPLOADS_PATH: /app/data/uploads
+      EXPORTS_PATH: /app/data/exports
+      WEB_DIST_PATH: /app/dist
+    expose:
+      - "3001"
+    volumes:
+      - chokuda_data:/app/data
+    depends_on:
+      chokuda:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
@@ -31,16 +93,28 @@ services:
     stop_grace_period: 20s
 
   nginx:
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
     image: nginx:stable-alpine
     container_name: chokuda-nginx
     restart: unless-stopped
+    ulimits:
+      nofile:
+        soft: 8192
+        hard: 8192
     depends_on:
       chokuda:
+        condition: service_healthy
+      chokuda-api2:
         condition: service_healthy
     ports:
       - "127.0.0.1:${CHOKUDA_HTTP_PORT:-8080}:80"
     volumes:
       - ./docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./docker/nginx-main.conf:/etc/nginx/nginx.conf:ro
 
 volumes:
   chokuda_data:

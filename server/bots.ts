@@ -20,6 +20,12 @@ export function registerDeliveryBot(cityId: string, bot: DeliveryBot) {
   deliveryBots.set(cityId, bot);
 }
 
+export async function sendStorageReport(chatId: string, text: string) {
+  const bot = deliveryBots.get('rostov');
+  if (!bot) throw new Error('Ростовский Telegram-бот не зарегистрирован');
+  return bot.telegram.sendMessage(chatId, text, { disable_web_page_preview: true });
+}
+
 export async function deliverApprovedWishes(runAt = new Date()) {
   if (deliveryRunning) return { skipped: true, sent: 0, failed: 0 };
   deliveryRunning = true;

@@ -64,8 +64,14 @@ export async function api<T>(url: string, cityId: CityId, init: RequestInit = {}
         ...init.headers,
       },
     });
-  } catch {
-    throw new ApiError(NETWORK_ERROR, 0);
+  } catch (error) {
+    console.error('[API NETWORK FAILURE]', {
+      url,
+      error: error instanceof Error ? error.message : String(error),
+      online: navigator.onLine,
+      origin: window.location.origin,
+    });
+    throw new ApiError(`${NETWORK_ERROR} (${url})`, 0);
   }
   const contentType = response.headers.get('content-type') ?? '';
   let data: (T & { error?: string }) | null = null;

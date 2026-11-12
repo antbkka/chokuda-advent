@@ -7,7 +7,20 @@ const filename = resolve(process.env.DATABASE_PATH ?? './data/advent.sqlite');
 mkdirSync(dirname(filename), { recursive: true });
 
 export const db = new DatabaseSync(filename);
-db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+db.exec(`
+  PRAGMA journal_mode = WAL;
+  PRAGMA foreign_keys = ON;
+  PRAGMA busy_timeout = 5000;
+`);
+
+console.log('[SQLite] Settings:', {
+  journalMode: db.prepare('PRAGMA journal_mode').get(),
+  busyTimeout: db.prepare('PRAGMA busy_timeout').get(),
+  foreignKeys: db.prepare('PRAGMA foreign_keys').get(),
+});
+
+if (process.env.RUN_DB_MIGRATIONS !== '0') {
+  console.log('[SQLite] Running database migrations');
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS cities (
@@ -312,6 +325,11 @@ if (cityCount.count === 0) {
   const insertCity = db.prepare('INSERT INTO cities(id, name) VALUES (?, ?)');
   insertCity.run('rostov', 'Ростов-на-Дону');
   insertCity.run('krasnodar', 'Краснодар');
+}
+
+
+} else {
+  console.log('[SQLite] Database migrations skipped (RUN_DB_MIGRATIONS=0)');
 }
 
 export function hashSessionToken(token: string) {
