@@ -11,3 +11,14 @@ test('backup quiesces and restarts both API replicas sharing the SQLite volume',
   assert.ok(backup.includes('docker compose -f "$PROJECT_DIR/docker-compose.yml" start chokuda chokuda-api2'));
   assert.ok(backup.includes('docker compose start chokuda chokuda-api2'));
 });
+
+
+const telegramBots = readFileSync(new URL('../server/bots.ts', import.meta.url), 'utf8');
+
+test('/server exposes live diagnostics only to the configured Telegram owner', () => {
+  assert.ok(telegramBots.includes("bot.command('server'"));
+  assert.ok(telegramBots.includes("String(ctx.from.id) !== SERVER_STATUS_RECIPIENT"));
+  assert.ok(telegramBots.includes('makeLiveServerStatus()'));
+  assert.ok(telegramBots.includes('statfsSync'));
+  assert.ok(telegramBots.includes('loadavg'));
+});

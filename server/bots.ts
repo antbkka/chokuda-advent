@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statfsSync, statSync, unlinkSync } from 'node:fs';
+import { freemem, loadavg, totalmem, uptime as systemUptime } from 'node:os';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { Telegraf, Markup } from 'telegraf';
@@ -6,6 +7,66 @@ import { db, ensureUser } from './db.js';
 import { createNotificationsForOpenHolidayTasks, createStaffModerationNotification, createUserNotification } from './notifications.js';
 import { redeemPartnerInvitation } from './invitations.js';
 import { renderCollagePdf } from './collage-render.js';
+
+
+const SERVER_STATUS_RECIPIENT = process.env.STORAGE_REPORT_TELEGRAM_ID?.trim() ?? '';
+
+function formatStatusBytes(value: number): string {
+  if (!Number.isFinite(value) || value < 0) return 'н/д';
+  const units = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
+  let size = value;
+  let unit = 0;
+  while (size >= 1024 && unit < units.length - 1) { size /= 1024; unit++; }
+  return `${size.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
+}
+
+function formatDuration(seconds: number): string {
+  const value = Math.max(0, Math.floor(seconds));
+  const days = Math.floor(value / 86400);
+  const hours = Math.floor((value % 86400) / 3600);
+  const minutes = Math.floor((value % 3600) / 60);
+  return [days ? `${days} д.` : '', hours ? `${hours} ч.` : '', `${minutes} мин.`].filter(Boolean).join(' ');
+}
+
+function makeLiveServerStatus(): string {
+  const memory = process.memoryUsage();
+  const loads = loadavg();
+  let diskLine = 'Диск /app/data: н/д';
+  try {
+    const disk = statfsSync('/app/data');
+    const total = disk.blocks * disk.bsize;
+    const free = disk.bavail * disk.bsize;
+    const used = Math.max(0, total - free);
+    const percent = total > 0 ? (used / total * 100).toFixed(1) : 'н/д';
+    diskLine = `Диск /app/data: ${formatStatusBytes(used)} / ${formatStatusBytes(total)} (${percent}%), свободно ${formatStatusBytes(free)}`;
+  } catch { /* The mounted data volume may be unavailable in a local test. */ }
+
+  let databaseLine = 'База SQLite: н/д';
+  try {
+    const databasePath = process.env.DATABASE_PATH ?? '/app/data/advent.sqlite';
+    databaseLine = `База SQLite: ${formatStatusBytes(statSync(databasePath).size)}`;
+  } catch { /* Report unavailable without exposing filesystem paths. */ }
+
+  return [
+    '🖥 Текущее состояние CHOKUDA',
+    `Время: ${new Date().toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })} МСК`,
+    'Статус приложения: работает (команда обработана ботом)',
+    `Uptime процесса: ${formatDuration(process.uptime())}`,
+    `Uptime системы: ${formatDuration(systemUptime())}`,
+    '',
+    '⚙️ Нагрузка',
+    `Load average (1/5/15 мин): ${loads.map((value) => value.toFixed(2)).join(' / ')}`,
+    `Память процесса RSS: ${formatStatusBytes(memory.rss)}`,
+    `Heap: ${formatStatusBytes(memory.heapUsed)} / ${formatStatusBytes(memory.heapTotal)}`,
+    `RAM системы: ${formatStatusBytes(totalmem() - freemem())} / ${formatStatusBytes(totalmem())} занято`,
+    '',
+    '💾 Хранилище',
+    diskLine,
+    databaseLine,
+    '',
+    'Данные обновлены в момент выполнения команды.',
+  ].join('\n');
+}
 
 const MAX_DELIVERY_ATTEMPTS = Math.max(1, Number(process.env.WISH_MAX_DELIVERY_ATTEMPTS ?? 3));
 const deliveryIntervalMs = Math.max(60_000, Number(process.env.WISH_DELIVERY_INTERVAL_MS ?? 300_000));
@@ -571,7 +632,13 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
     }
     return button ? ctx.reply(welcome, button) : ctx.reply(`${welcome}\n\nКалендарь скоро появится.`);
   });
-  bot.command('id', (ctx) => ctx.reply(`Ваш Telegram ID: ${ctx.from.id}. Для доступа партнёра попросите главного администратора прислать одноразовую ссылку-приглашение и откройте её через этот бот.`)); 
+  bot.command('id', (ctx) => ctx.reply(`Ваш Telegram ID: ${ctx.from.id}. Для доступа партнёра попросите главного администратора прислать одноразовую ссылку-приглашение и откройте её через этот бот.`));
+
+  // Private operational command: only the configured owner can receive server metrics.
+  bot.command('server', (ctx) => {
+    if (!SERVER_STATUS_RECIPIENT || String(ctx.from.id) !== SERVER_STATUS_RECIPIENT) return;
+    return ctx.reply(makeLiveServerStatus());
+  }); 
   bot.command('calendar', (ctx) => {
     const button = makeLaunchButton(cityId, city.mini_app_url);
     return button ? ctx.reply('Ваш городской календарь подарков ждёт вас.', button) : ctx.reply('Ссылка на календарь ещё не настроена.');
