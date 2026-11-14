@@ -67,7 +67,8 @@ function makeLiveServerStatus(): string {
     'Данные обновлены в момент выполнения команды.',
   ].join('\n');
 }
-\nconst MAX_DELIVERY_ATTEMPTS = Math.max(1, Number(process.env.WISH_MAX_DELIVERY_ATTEMPTS ?? 3));
+
+const MAX_DELIVERY_ATTEMPTS = Math.max(1, Number(process.env.WISH_MAX_DELIVERY_ATTEMPTS ?? 3));
 const deliveryIntervalMs = Math.max(60_000, Number(process.env.WISH_DELIVERY_INTERVAL_MS ?? 300_000));
 let deliveryTimer: NodeJS.Timeout | undefined;
 let notificationTimer: NodeJS.Timeout | undefined;
