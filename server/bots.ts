@@ -585,7 +585,7 @@ export async function stopTelegramBots() {
 
 const localTunnelUrlFile = resolve('./data/telegram-public-url.txt');
 
-function makeLaunchButton(cityId: string, configuredUrl: string | null) {
+function makeMiniAppUrl(cityId: string, configuredUrl: string | null): string | undefined {
   const localUrl = existsSync(localTunnelUrlFile) ? readFileSync(localTunnelUrlFile, 'utf8').trim() : '';
   const appUrl = localUrl || configuredUrl || process.env.PUBLIC_APP_URL;
   if (!appUrl) return undefined;
@@ -594,11 +594,19 @@ function makeLaunchButton(cityId: string, configuredUrl: string | null) {
     if (url.protocol !== 'https:') return undefined;
     url.pathname = `/${cityId}`;
     url.search = '';
-    return Markup.inlineKeyboard([Markup.button.webApp('Открыть календарь', url.toString())]);
+    url.hash = '';
+    return url.toString();
   } catch {
     console.error(`Invalid Mini App URL configured for ${cityId}.`);
     return undefined;
   }
+}
+
+function makeLaunchButton(cityId: string, configuredUrl: string | null) {
+  const appUrl = makeMiniAppUrl(cityId, configuredUrl);
+  return appUrl
+    ? Markup.inlineKeyboard([Markup.button.webApp('Открыть календарь', appUrl)])
+    : undefined;
 }
 
 const botConfigs = [
@@ -611,6 +619,17 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
   telegramBots.push(bot);
   registerDeliveryBot(cityId, bot);
   const city = db.prepare('SELECT name, mini_app_url FROM cities WHERE id = ?').get(cityId) as { name: string; mini_app_url: string | null };
+  const menuAppUrl = makeMiniAppUrl(cityId, city.mini_app_url);
+  if (menuAppUrl) {
+    bot.telegram.setChatMenuButton(undefined, {
+      type: 'web_app',
+      text: 'Открыть календарь',
+      web_app: { url: menuAppUrl },
+    }).catch((error: unknown) => {
+      const detail = error instanceof Error ? error.message : String(error);
+      console.error(`Bot ${cityId} Mini App menu button setup failed: ${detail}`);
+    });
+  }
   const welcome = `Добро пожаловать в новогодний адвент ${city.name}!\n\nОткрывайте окошки, забирайте предложения городских партнёров и показывайте персональный QR-код при посещении. Каждый код действует один раз.`;
   bot.start((ctx) => {
     const text = ctx.message && 'text' in ctx.message ? ctx.message.text : '';
