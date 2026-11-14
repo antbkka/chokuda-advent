@@ -621,10 +621,12 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
   const city = db.prepare('SELECT name, mini_app_url FROM cities WHERE id = ?').get(cityId) as { name: string; mini_app_url: string | null };
   const menuAppUrl = makeMiniAppUrl(cityId, city.mini_app_url);
   if (menuAppUrl) {
-    bot.telegram.setChatMenuButton(undefined, {
-      type: 'web_app',
-      text: 'Открыть календарь',
-      web_app: { url: menuAppUrl },
+    bot.telegram.setChatMenuButton({
+      menu_button: {
+        type: 'web_app',
+        text: 'Открыть календарь',
+        web_app: { url: menuAppUrl },
+      },
     }).catch((error: unknown) => {
       const detail = error instanceof Error ? error.message : String(error);
       console.error(`Bot ${cityId} Mini App menu button setup failed: ${detail}`);
