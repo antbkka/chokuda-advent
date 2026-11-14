@@ -622,7 +622,7 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
   const menuAppUrl = makeMiniAppUrl(cityId, city.mini_app_url);
   if (menuAppUrl) {
     bot.telegram.setChatMenuButton({
-      menu_button: {
+      menuButton: {
         type: 'web_app',
         text: 'Открыть календарь',
         web_app: { url: menuAppUrl },
