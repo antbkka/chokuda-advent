@@ -637,7 +637,7 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
   // Private operational command: only the configured owner can receive server metrics.
   bot.command('server', (ctx) => {
     if (!SERVER_STATUS_RECIPIENT || String(ctx.from.id) !== SERVER_STATUS_RECIPIENT) return;
-    return ctx.reply(makeLiveServerStatus(), { disable_web_page_preview: true });
+    return ctx.reply(makeLiveServerStatus());
   }); 
   bot.command('calendar', (ctx) => {
     const button = makeLaunchButton(cityId, city.mini_app_url);
