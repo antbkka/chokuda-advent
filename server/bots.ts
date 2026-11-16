@@ -7,6 +7,7 @@ import { db, ensureUser } from './db.js';
 import { createNotificationsForOpenHolidayTasks, createStaffModerationNotification, createUserNotification } from './notifications.js';
 import { redeemPartnerInvitation } from './invitations.js';
 import { renderCollagePdf } from './collage-render.js';
+import { acquireDatabaseJobLock, releaseDatabaseJobLock } from './job-lock.js';
 
 
 const SERVER_STATUS_RECIPIENT = process.env.STORAGE_REPORT_TELEGRAM_ID?.trim() ?? '';
@@ -89,6 +90,8 @@ export async function sendStorageReport(chatId: string, text: string) {
 
 export async function deliverApprovedWishes(runAt = new Date()) {
   if (deliveryRunning) return { skipped: true, sent: 0, failed: 0 };
+  const jobLock = acquireDatabaseJobLock(db, 'approved-wish-delivery');
+  if (!jobLock) return { skipped: true, sent: 0, failed: 0 };
   deliveryRunning = true;
   let sent = 0; let failed = 0;
   try {
@@ -170,7 +173,10 @@ export async function deliverApprovedWishes(runAt = new Date()) {
       }
       db.prepare('UPDATE wish_delivery_runs SET finished_at = CURRENT_TIMESTAMP WHERE city_id = ? AND run_key = ?').run(cityId, runKey);
     }
-  } finally { deliveryRunning = false; }
+  } finally {
+    releaseDatabaseJobLock(db, jobLock);
+    deliveryRunning = false;
+  }
   return { skipped: false, sent, failed };
 }
 
@@ -380,6 +386,8 @@ export function generateCollagePreviewForUser(cityId: string, userId: number) {
   if (!['rostov', 'krasnodar'].includes(cityId)) throw new Error('UNKNOWN_CITY');
   if (!Number.isSafeInteger(userId) || userId < 1) throw new Error('INVALID_USER_ID');
   if (collageRunning) throw new Error('COLLAGE_GENERATION_BUSY');
+  const jobLock = acquireDatabaseJobLock(db, 'collage-generation');
+  if (!jobLock) throw new Error('COLLAGE_GENERATION_BUSY');
   collageRunning = true;
   try {
     const result = createCollagesForCity(cityId, userId, false);
@@ -387,6 +395,7 @@ export function generateCollagePreviewForUser(cityId: string, userId: number) {
     if (!result.collages.length) throw new Error('NO_ACCEPTED_PHOTOS_FOR_USER');
     return result.collages[0];
   } finally {
+    releaseDatabaseJobLock(db, jobLock);
     collageRunning = false;
   }
 }
@@ -417,6 +426,8 @@ function cleanupExpiredCollages(now = new Date()) {
 export async function generateCollagesForCity(cityId: string, now = new Date()) {
   if (!['rostov', 'krasnodar'].includes(cityId)) throw new Error('UNKNOWN_CITY');
   if (collageRunning) return { skipped: true, generated: 0, total: 0, sent: 0, failed: 0, deliveryDeferred: !isCollageOpen(cityId, now) };
+  const jobLock = acquireDatabaseJobLock(db, 'collage-generation');
+  if (!jobLock) return { skipped: true, generated: 0, total: 0, sent: 0, failed: 0, deliveryDeferred: !isCollageOpen(cityId, now) };
   collageRunning = true;
   let sent = 0;
   let failed = 0;
@@ -440,12 +451,15 @@ export async function generateCollagesForCity(cityId: string, now = new Date()) 
     }
     return { skipped: false, generated: result.generated, total: result.collages.length, sent, failed, deliveryDeferred, errors: result.errors };
   } finally {
+    releaseDatabaseJobLock(db, jobLock);
     collageRunning = false;
   }
 }
 
 export async function generateAndDeliverCollages(now = new Date()) {
   if (collageRunning) return { skipped: true, generated: 0, sent: 0, failed: 0 };
+  const jobLock = acquireDatabaseJobLock(db, 'collage-generation');
+  if (!jobLock) return { skipped: true, generated: 0, sent: 0, failed: 0 };
   collageRunning = true;
   let generated = 0;
   let sent = 0;
@@ -474,6 +488,7 @@ export async function generateAndDeliverCollages(now = new Date()) {
       }
     }
   } finally {
+    releaseDatabaseJobLock(db, jobLock);
     collageRunning = false;
   }
   return { skipped: false, generated, sent, failed };
@@ -497,7 +512,7 @@ export function stopCollageScheduler() {
   collageTimer = undefined;
 }
 
-export async function sendCollage(cityId: string, userId: number, collageId: number, force = false) {
+async function sendCollageUnlocked(cityId: string, userId: number, collageId: number, force = false) {
   const collage = db.prepare('SELECT c.id, c.storage_path, c.status, u.telegram_id FROM collages c JOIN users u ON u.id = c.user_id WHERE c.id = ? AND c.city_id = ? AND c.user_id = ?').get(collageId, cityId, userId) as { id: number; storage_path: string; status: string; telegram_id: string } | undefined;
   if (!collage || collage.status !== 'ready') throw new Error('COLLAGE_NOT_READY');
   const alreadySent = db.prepare("SELECT id FROM collage_delivery_log WHERE collage_id = ? AND status = 'sent' LIMIT 1").get(collageId);
@@ -533,6 +548,17 @@ export async function sendCollage(cityId: string, userId: number, collageId: num
     const text = error instanceof Error ? error.message.slice(0, 500) : 'Telegram collage delivery failed';
     db.prepare("INSERT INTO collage_delivery_log(collage_id, city_id, user_id, status, error) VALUES (?, ?, ?, 'failed', ?)").run(collageId, cityId, userId, text);
     throw error;
+  }
+}
+
+/** A per-collage SQLite lease prevents duplicate Telegram sends across API replicas. */
+export async function sendCollage(cityId: string, userId: number, collageId: number, force = false) {
+  const lock = acquireDatabaseJobLock(db, `collage-send:${cityId}:${collageId}`, 10 * 60 * 1000);
+  if (!lock) return { sent: false, reason: 'already_sending' as const };
+  try {
+    return await sendCollageUnlocked(cityId, userId, collageId, force);
+  } finally {
+    releaseDatabaseJobLock(db, lock);
   }
 }
 
