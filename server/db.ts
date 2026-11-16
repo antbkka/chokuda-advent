@@ -30,7 +30,13 @@ db.exec(`
     id INTEGER PRIMARY KEY AUTOINCREMENT, telegram_id TEXT UNIQUE NOT NULL,
     first_name TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
-  CREATE TABLE IF NOT EXISTS sessions (
+  CREATE TABLE IF NOT EXISTS background_job_locks (
+    job_key TEXT PRIMARY KEY,
+    owner_token TEXT NOT NULL,
+    lease_until TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+    CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY, principal_type TEXT NOT NULL CHECK(principal_type IN ('user','partner')),
     principal_id INTEGER NOT NULL, city_id TEXT, expires_at TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
