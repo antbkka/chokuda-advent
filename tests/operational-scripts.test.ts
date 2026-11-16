@@ -22,3 +22,20 @@ test('/server exposes live diagnostics only to the configured Telegram owner', (
   assert.ok(telegramBots.includes('statfsSync'));
   assert.ok(telegramBots.includes('loadavg'));
 });
+
+test('backup can upload an archive and checksum to a configured external rclone destination', () => {
+  assert.ok(backup.includes('BACKUP_REMOTE'));
+  assert.ok(backup.includes('rclone copyto "$ARCHIVE"'));
+  assert.ok(backup.includes('rclone copyto "$ARCHIVE.sha256"'));
+  assert.ok(backup.includes('this backup exists only on the VPS'));
+});
+
+test('Telegram invitation welcome message reflects the invited staff role', () => {
+  assert.ok(telegramBots.includes("redeemed.role === 'organizer' ? 'организатора' : 'партнёра'"));
+});
+
+test('background delivery and collage jobs use shared database leases', () => {
+  assert.ok(telegramBots.includes("acquireDatabaseJobLock(db, 'approved-wish-delivery')"));
+  assert.ok(telegramBots.includes("acquireDatabaseJobLock(db, 'collage-generation')"));
+  assert.ok(telegramBots.includes('collage-send:${cityId}:${collageId}'));
+});

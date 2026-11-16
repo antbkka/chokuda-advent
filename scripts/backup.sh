@@ -5,6 +5,10 @@ PROJECT_DIR="${PROJECT_DIR:-/opt/chokuda}"
 BACKUP_DIR="${BACKUP_DIR:-$PROJECT_DIR/backups}"
 VOLUME_NAME="${VOLUME_NAME:-chokuda_data}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
+BACKUP_REMOTE="${BACKUP_REMOTE:-}"
+if [[ -z "$BACKUP_REMOTE" && -f "$PROJECT_DIR/.env" ]]; then
+  BACKUP_REMOTE="$(sed -n 's/^BACKUP_REMOTE=//p' "$PROJECT_DIR/.env" | tail -n 1 | tr -d '"\r')"
+fi
 TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 ARCHIVE="$BACKUP_DIR/chokuda-$TIMESTAMP.tar.gz"
 TEMP_ARCHIVE="$ARCHIVE.partial"
@@ -65,5 +69,17 @@ done
 
 find "$BACKUP_DIR" -maxdepth 1 -type f -name 'chokuda-*.tar.gz' -mtime +"$RETENTION_DAYS" -delete
 find "$BACKUP_DIR" -maxdepth 1 -type f -name 'chokuda-*.tar.gz.sha256' -mtime +"$RETENTION_DAYS" -delete
+
+if [[ -n "$BACKUP_REMOTE" ]]; then
+  if ! command -v rclone >/dev/null 2>&1; then
+    echo "BACKUP_REMOTE is configured, but rclone is not installed." >&2
+    exit 1
+  fi
+  rclone copyto "$ARCHIVE" "$BACKUP_REMOTE/$(basename "$ARCHIVE")"
+  rclone copyto "$ARCHIVE.sha256" "$BACKUP_REMOTE/$(basename "$ARCHIVE").sha256"
+  echo "Remote backup uploaded: $BACKUP_REMOTE/$(basename "$ARCHIVE")"
+else
+  echo "WARNING: BACKUP_REMOTE is not configured; this backup exists only on the VPS." >&2
+fi
 
 echo "Backup created and verified: $ARCHIVE"
