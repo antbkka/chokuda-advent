@@ -772,7 +772,7 @@ app.post('/api/partner/offers', requirePartner, requireOrganizer, (req, res) => 
   if (!partnerId || !db.prepare("SELECT id FROM partners WHERE id = ? AND city_id = ? AND role = 'partner'").get(partnerId, partner.city_id))
     return res.status(400).json({ error: 'Партнёр должен относиться к этому городу.' });
   if (maxClaims !== null && (!Number.isInteger(maxClaims) || maxClaims < 1)) return res.status(400).json({ error: 'Лимит должен быть целым числом больше нуля.' });
-  if (actionUrl && !/^https?:\\/\\//i.test(actionUrl)) return res.status(400).json({ error: 'Ссылка должна начинаться с http:// или https://.' });
+  if (actionUrl && !/^https?:\/\//i.test(actionUrl)) return res.status(400).json({ error: 'Ссылка должна начинаться с http:// или https://.' });
   if (!isBoxType(boxType) || !isOpeningAnimation(animationType) || !['qr', 'text'].includes(redemptionFormat)) return res.status(400).json({ error: 'Выберите доступный дизайн, анимацию и формат погашения.' });
   try {
     const result = db.prepare(`INSERT INTO offers(city_id, door, title, description, terms, image_url, partner_id, opens_at, expires_at, max_claims, promo_code, active, box_type, animation_type, redemption_format, action_url, action_label)
@@ -795,7 +795,7 @@ app.patch('/api/partner/offers/:offerId', requirePartner, requireOrganizer, (req
   if ('door' in req.body && db.prepare('SELECT id FROM offers WHERE city_id = ? AND door = ? AND id <> ?').get(partner.city_id, req.body.door, offer.id)) return res.status(409).json({ error: 'Этот день уже занят. Перетащите дни в нужном порядке.' });
   if ('boxType' in req.body && !isBoxType(req.body.boxType)) return res.status(400).json({ error: 'Выберите доступный дизайн коробки.' });
   if ('animationType' in req.body && !isOpeningAnimation(req.body.animationType)) return res.status(400).json({ error: 'Выберите доступный тип анимации.' });
-  if ('actionUrl' in req.body && req.body.actionUrl && !/^https?:\\/\\//i.test(req.body.actionUrl)) return res.status(400).json({ error: 'Ссылка должна начинаться с http:// или https://.' });
+  if ('actionUrl' in req.body && req.body.actionUrl && !/^https?:\/\//i.test(req.body.actionUrl)) return res.status(400).json({ error: 'Ссылка должна начинаться с http:// или https://.' });
   if ('actionLabel' in req.body && (typeof req.body.actionLabel !== 'string' || req.body.actionLabel.length > 40)) return res.status(400).json({ error: 'Название кнопки должно быть не длиннее 40 символов.' });
   if ('redemptionFormat' in req.body && !['qr', 'text'].includes(req.body.redemptionFormat)) return res.status(400).json({ error: 'Выберите корректный формат погашения.' });
   if ('expiresAt' in req.body && req.body.expiresAt !== null && Number.isNaN(Date.parse(req.body.expiresAt))) return res.status(400).json({ error: 'Проверьте срок действия.' });
