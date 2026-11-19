@@ -156,3 +156,48 @@
     font-size: 10px;
   }
 }
+
+
+/* Keep organizer drawer actions visible and the form independently scrollable
+   inside Telegram Mini App's changing viewport. */
+.ui-dialog--drawer {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 100dvh;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+.ui-dialog--drawer > .ui-dialog__heading {
+  flex: 0 0 auto;
+}
+.ui-dialog--drawer .offer-edit-form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(100dvh - 116px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: max(18px, env(safe-area-inset-bottom));
+  -webkit-overflow-scrolling: touch;
+}
+.ui-dialog--drawer .drawer-actions {
+  position: sticky;
+  z-index: 3;
+  bottom: 0;
+  display: flex;
+  flex: 0 0 auto;
+  gap: 10px;
+  margin: 12px -2px -2px;
+  padding: 12px 2px max(8px, env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-top: 1px solid var(--separator);
+}
+.ui-dialog--drawer .drawer-actions > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+@supports (height: 100dvh) {
+  .ui-dialog--drawer .offer-edit-form { max-height: calc(100dvh - 116px); }
+}

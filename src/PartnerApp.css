@@ -104,3 +104,32 @@
 .staff-add-form > small { margin: 1px 0 10px; color: var(--text-tertiary); font-size: 10px; line-height: 1.5; }
 .staff-add-form code { padding: 2px 5px; border-radius: 5px; background: var(--surface-tertiary); color: var(--accent); }
 .staff-add-form .dialog-action { margin-top: 4px; }
+
+
+.partner-profile-editor form {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+.partner-profile-editor label {
+  display: grid;
+  gap: 7px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.partner-profile-editor input,
+.partner-profile-editor textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 12px 13px;
+  border: 1px solid var(--separator);
+  border-radius: 12px;
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+  font: inherit;
+}
+.partner-profile-editor textarea { min-height: 88px; resize: vertical; }
+.partner-brand-logo { display: block; width: 64px; height: 64px; margin-top: 9px; border-radius: 14px; object-fit: contain; background: var(--surface-secondary); }
+.partner-brand-links { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 9px; }
+.partner-brand-links a { color: var(--accent); font-size: 12px; font-weight: 700; text-decoration: none; }

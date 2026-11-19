@@ -8,6 +8,7 @@ import './PartnerApp.css';
 type Partner = { id: number; cityId: string; name: string; role: 'partner' | 'organizer'; isSuperadmin?: boolean };
 type OfferRow = { id: number; door: number; title: string; description: string; terms: string; image_url: string | null; opens_at: string; expires_at: string | null; max_claims: number | null; partner_id: number | null; active: number; issued: number; redeemed: number | null };
 type PartnerOption = { id: number; name: string };
+type PartnerProfile = { description: string; logo_url: string | null; address: string; phone: string; website_url: string | null; social_url: string | null; booking_url: string | null };
 type StaffRow = { id: number; name: string; telegram_id: string | null; role: 'partner' | 'organizer'; isSuperadmin: boolean };
 type Inspection = { valid: boolean; status: string; error?: string; offer?: { title: string; terms: string; partner: string | null } };
 const telegramInitData = () => window.Telegram?.WebApp?.initData ?? '';
@@ -18,6 +19,8 @@ export default function PartnerApp({ cityId }: { cityId: string }) {
   const [code, setCode] = useState(''); const [inspection, setInspection] = useState<Inspection | null>(null);
   const [offers, setOffers] = useState<OfferRow[]>([]); const [partnerOptions, setPartnerOptions] = useState<PartnerOption[]>([]); const [staff, setStaff] = useState<StaffRow[]>([]); const [error, setError] = useState(''); const [message, setMessage] = useState('');
   const [scanning, setScanning] = useState(false);
+  const [profile, setProfile] = useState<PartnerProfile>({ description: '', logo_url: null, address: '', phone: '', website_url: null, social_url: null, booking_url: null });
+  const [profileSaved, setProfileSaved] = useState(false);
 
   const authFetch = async <T,>(url: string, init: RequestInit = {}) => {
     const response = await fetch(url, { ...init, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Advent-City': cityId, 'X-Telegram-Init-Data': telegramInitData(), ...init.headers } });
@@ -36,6 +39,7 @@ export default function PartnerApp({ cityId }: { cityId: string }) {
   useEffect(() => {
     if (!partner) return;
     authFetch<OfferRow[]>('/api/partner/offers').then(setOffers).catch((cause: Error) => setError(cause.message));
+    if (partner.role === 'partner') authFetch<PartnerProfile>('/api/partner/profile').then(setProfile).catch((cause: Error) => setError(cause.message));
     if (partner.role === 'organizer') {
       authFetch<PartnerOption[]>('/api/partner/partners').then(setPartnerOptions).catch((cause: Error) => setError(cause.message));
       authFetch<StaffRow[]>('/api/partner/staff').then(setStaff).catch((cause: Error) => setError(cause.message));
@@ -52,6 +56,12 @@ export default function PartnerApp({ cityId }: { cityId: string }) {
       if (!response.ok || !result.partner) throw new Error(result.error || 'Не удалось войти.');
       setPartner(result.partner);
     } catch (cause) { setError((cause as Error).message); }
+  };
+
+  const saveProfile = async (event: FormEvent) => {
+    event.preventDefault(); setError(''); setProfileSaved(false);
+    try { await authFetch('/api/partner/profile', { method: 'PATCH', body: JSON.stringify({ description: profile.description, logoUrl: profile.logo_url, address: profile.address, phone: profile.phone, websiteUrl: profile.website_url, socialUrl: profile.social_url, bookingUrl: profile.booking_url }) }); setProfileSaved(true); }
+    catch (cause) { setError((cause as Error).message); }
   };
 
   const inspectCode = async (value: string) => {
@@ -85,7 +95,18 @@ export default function PartnerApp({ cityId }: { cityId: string }) {
       {error && <div className="inline-alert" role="alert">{error}</div>}{message && <div className="inline-note" role="status">{message}</div>}
       {inspection && <div className={`inspection ${inspection.valid ? 'inspection--valid' : 'inspection--used'}`}><strong>{inspection.valid ? 'Код действителен' : inspection.status === 'expired' ? 'Срок действия закончился' : 'Код уже использован'}</strong><span>{inspection.offer?.title}</span>{inspection.offer?.partner && <small>{inspection.offer.partner}</small>}{inspection.offer?.terms && <p>{inspection.offer.terms}</p>}{inspection.valid && <button className="dialog-action" onClick={redeem}>Подтвердить выдачу</button>}</div>}
     </section>
-    {partner.role === 'organizer' ? <OrganizerPanel offers={offers} partners={partnerOptions} staff={staff} authFetch={authFetch} onReload={() => authFetch<OfferRow[]>('/api/partner/offers').then(setOffers).catch((cause) => setError(cause.message))} onPartnersReload={() => authFetch<PartnerOption[]>('/api/partner/partners').then(setPartnerOptions).catch((cause) => setError(cause.message))} onStaffReload={() => authFetch<StaffRow[]>('/api/partner/staff').then(setStaff).catch((cause) => setError(cause.message))} /> : <section className="partner-panel my-offers"><div className="panel-title-row"><div><span className="section-kicker">ВАШИ ПРЕДЛОЖЕНИЯ</span><h2>В календаре</h2></div><span className="panel-count">{offers.length} всего</span></div>{offers.length ? <div className="partner-offer-grid">{offers.map((offer) => <article className="partner-offer-card" key={offer.id}>{offer.image_url ? <img src={offer.image_url} alt="" /> : <div className="partner-offer-art" aria-hidden="true">✳</div>}<div><small>ОКОШКО {String(offer.door).padStart(2, '0')}</small><h3>{offer.title}</h3><p>{offer.description}</p><span>{offer.issued ?? 0} купонов · {offer.redeemed ?? 0} выдано</span></div></article>)}</div> : <p>Предложений пока нет. Когда организатор добавит ваше предложение в календарь, оно появится здесь.</p>}</section>}
+    {partner.role === 'organizer' ? <OrganizerPanel offers={offers} partners={partnerOptions} staff={staff} authFetch={authFetch} onReload={() => authFetch<OfferRow[]>('/api/partner/offers').then(setOffers).catch((cause) => setError(cause.message))} onPartnersReload={() => authFetch<PartnerOption[]>('/api/partner/partners').then(setPartnerOptions).catch((cause) => setError(cause.message))} onStaffReload={() => authFetch<StaffRow[]>('/api/partner/staff').then(setStaff).catch((cause) => setError(cause.message))} /> : <>
+      <section className="partner-panel partner-profile-editor"><div className="panel-title-row"><div><span className="section-kicker">КАРТОЧКА В КАЛЕНДАРЕ</span><h2>Профиль бренда</h2></div></div><p>Эти данные будут видны участникам в карточках ваших предложений.</p><form onSubmit={(event) => void saveProfile(event)}>
+        <label>Описание компании<textarea value={profile.description} maxLength={600} onChange={(event) => setProfile({ ...profile, description: event.target.value })} /></label>
+        <label>Ссылка на логотип<input type="url" value={profile.logo_url ?? ''} onChange={(event) => setProfile({ ...profile, logo_url: event.target.value || null })} placeholder="https://…" /></label>
+        <label>Адрес<input value={profile.address} onChange={(event) => setProfile({ ...profile, address: event.target.value })} /></label>
+        <label>Телефон<input value={profile.phone} onChange={(event) => setProfile({ ...profile, phone: event.target.value })} /></label>
+        <label>Сайт<input type="url" value={profile.website_url ?? ''} onChange={(event) => setProfile({ ...profile, website_url: event.target.value || null })} /></label>
+        <label>Соцсети<input type="url" value={profile.social_url ?? ''} onChange={(event) => setProfile({ ...profile, social_url: event.target.value || null })} /></label>
+        <label>Запись / бронирование<input type="url" value={profile.booking_url ?? ''} onChange={(event) => setProfile({ ...profile, booking_url: event.target.value || null })} /></label>
+        {profileSaved && <div className="inline-note" role="status">Карточка бренда сохранена.</div>}<button className="dialog-action">Сохранить карточку</button>
+      </form></section>
+      <section className="partner-panel my-offers"><div className="panel-title-row"><div><span className="section-kicker">ВАШИ ПРЕДЛОЖЕНИЯ</span><h2>В календаре</h2></div><span className="panel-count">{offers.length} всего</span></div>{offers.length ? <div className="partner-offer-grid">{offers.map((offer) => <article className="partner-offer-card" key={offer.id}>{offer.image_url ? <img src={offer.image_url} alt="" /> : <div className="partner-offer-art" aria-hidden="true">✳</div>}<div><small>ОКОШКО {String(offer.door).padStart(2, '0')}</small><h3>{offer.title}</h3><p>{offer.description}</p><span>{offer.issued ?? 0} купонов · {offer.redeemed ?? 0} выдано</span></div></article>)}</div> : <p>Предложений пока нет. Когда организатор добавит ваше предложение в календарь, оно появится здесь.</p>}</section></>}
   </main>;
 }
 

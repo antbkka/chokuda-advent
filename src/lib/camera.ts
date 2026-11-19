@@ -33,8 +33,9 @@ export function choosePrimaryRearCamera<T extends { deviceId: string; label: str
   const ranked = rear.map((device, index) => ({ device, score: score(device.label), index }))
     .sort((a, b) => b.score - a.score || a.index - b.index);
   const best = ranked[0];
-  // If labels are hidden/generic, keep browser's first rear-camera ordering.
-  return best?.device.deviceId;
+  // If labels are hidden/generic, do not guess: let facingMode=environment
+  // choose the rear camera. The first enumerated device can be the selfie camera.
+  return best && best.score > 0 ? best.device.deviceId : undefined;
 }
 
 export function supportsUltrawide(track: MediaStreamTrack | undefined): boolean {

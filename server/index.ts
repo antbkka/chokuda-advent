@@ -191,11 +191,15 @@ const userSessionStatement = db.prepare(`
 
 const calendarOffersStatement = db.prepare(`
   SELECT o.id, o.door, o.title, o.description, o.terms, o.image_url, o.box_type, o.animation_type, o.redemption_format,
+    p.name AS partner_name, p.description AS partner_description, p.logo_url AS partner_logo_url,
+    p.address AS partner_address, p.phone AS partner_phone, p.website_url AS partner_website_url,
+    p.social_url AS partner_social_url, p.booking_url AS partner_booking_url,
     o.opens_at, o.expires_at, c.public_id, c.redemption_code, c.status AS coupon_status,
     t.id AS holiday_task_id, t.type AS holiday_task_type, t.title AS holiday_task_title,
     t.description AS holiday_task_description, t.max_photos AS holiday_task_max_photos
   FROM offers o
   LEFT JOIN coupons c ON c.offer_id = o.id AND c.user_id = ?
+  LEFT JOIN partners p ON p.id = o.partner_id
   LEFT JOIN advent_tasks t ON t.city_id = o.city_id AND t.door = o.door AND t.active = 1
   WHERE o.city_id = ? AND (o.active = 1 OR c.id IS NOT NULL)
   ORDER BY o.door
@@ -642,6 +646,33 @@ app.post('/api/partner/coupons/redeem', requirePartner, (req, res) => {
     .run(partner.id, code, rawCode, code, partner.city_id, partner.id, partner.role);
   if (result.changes !== 1) return res.status(409).json({ redeemed: false, error: 'Код уже использован или недействителен.' });
   res.json({ redeemed: true });
+});
+
+app.get('/api/partner/profile', requirePartner, (req, res) => {
+  const partner = res.locals.partner as Partner;
+  const profile = db.prepare('SELECT id, name, description, logo_url, address, phone, website_url, social_url, booking_url FROM partners WHERE id = ? AND city_id = ?')
+    .get(partner.id, partner.city_id);
+  res.json(profile);
+});
+
+app.patch('/api/partner/profile', requirePartner, (req, res) => {
+  const partner = res.locals.partner as Partner;
+  const body = req.body ?? {};
+  const fields = {
+    description: String(body.description ?? '').trim().slice(0, 600),
+    logo_url: body.logoUrl ? String(body.logoUrl).trim().slice(0, 1000) : null,
+    address: String(body.address ?? '').trim().slice(0, 240),
+    phone: String(body.phone ?? '').trim().slice(0, 40),
+    website_url: body.websiteUrl ? String(body.websiteUrl).trim().slice(0, 500) : null,
+    social_url: body.socialUrl ? String(body.socialUrl).trim().slice(0, 500) : null,
+    booking_url: body.bookingUrl ? String(body.bookingUrl).trim().slice(0, 500) : null,
+  };
+  const validUrl = (value: string | null) => !value || /^https?:\/\//i.test(value);
+  if (![fields.logo_url, fields.website_url, fields.social_url, fields.booking_url].every(validUrl))
+    return res.status(400).json({ error: 'Ссылки должны начинаться с http:// или https://.' });
+  db.prepare(`UPDATE partners SET description = ?, logo_url = ?, address = ?, phone = ?, website_url = ?, social_url = ?, booking_url = ? WHERE id = ? AND city_id = ?`)
+    .run(fields.description, fields.logo_url, fields.address, fields.phone, fields.website_url, fields.social_url, fields.booking_url, partner.id, partner.city_id);
+  res.json({ saved: true });
 });
 
 app.get('/api/partner/offers', requirePartner, (req, res) => {
