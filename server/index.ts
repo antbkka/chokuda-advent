@@ -679,7 +679,7 @@ app.patch('/api/partner/profile', requirePartner, (req, res) => {
 app.get('/api/partner/offers', requirePartner, (req, res) => {
   const partner = res.locals.partner as Partner;
   const offers = db.prepare(`SELECT o.id, o.door, o.title, o.description, o.terms, o.image_url, o.box_type, o.animation_type, o.redemption_format,
-    o.opens_at, o.expires_at, o.max_claims, o.partner_id, o.promo_code, o.active,
+    o.opens_at, o.expires_at, o.max_claims, o.partner_id, o.promo_code, o.action_url, o.action_label, o.active,
     COALESCE(COUNT(c.id), 0) AS issued, COALESCE(SUM(CASE WHEN c.status = 'redeemed' THEN 1 ELSE 0 END), 0) AS redeemed
     FROM offers o LEFT JOIN coupons c ON c.offer_id = o.id WHERE o.city_id = ?
     AND (? = 'organizer' OR o.partner_id = ?) GROUP BY o.id ORDER BY o.door`)
