@@ -230,6 +230,14 @@ if (!partnerColumns.some((column) => column.name === 'telegram_id')) db.exec('AL
 if (!partnerColumns.some((column) => column.name === 'is_superadmin')) db.exec('ALTER TABLE partners ADD COLUMN is_superadmin INTEGER NOT NULL DEFAULT 0');
 if (!partnerColumns.some((column) => column.name === 'short_code')) db.exec('ALTER TABLE partners ADD COLUMN short_code TEXT');
 if (!partnerColumns.some((column) => column.name === 'status')) db.exec("ALTER TABLE partners ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
+if (!partnerColumns.some((column) => column.name === 'description')) db.exec("ALTER TABLE partners ADD COLUMN description TEXT NOT NULL DEFAULT ''");
+if (!partnerColumns.some((column) => column.name === 'logo_url')) db.exec('ALTER TABLE partners ADD COLUMN logo_url TEXT');
+if (!partnerColumns.some((column) => column.name === 'address')) db.exec("ALTER TABLE partners ADD COLUMN address TEXT NOT NULL DEFAULT ''");
+if (!partnerColumns.some((column) => column.name === 'phone')) db.exec('ALTER TABLE partners ADD COLUMN phone TEXT');
+if (!partnerColumns.some((column) => column.name === 'website_url')) db.exec('ALTER TABLE partners ADD COLUMN website_url TEXT');
+if (!partnerColumns.some((column) => column.name === 'social_url')) db.exec('ALTER TABLE partners ADD COLUMN social_url TEXT');
+if (!partnerColumns.some((column) => column.name === 'booking_url')) db.exec('ALTER TABLE partners ADD COLUMN booking_url TEXT');
+
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS partners_city_telegram_id ON partners(city_id, telegram_id) WHERE telegram_id IS NOT NULL');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS partners_city_short_code ON partners(city_id, short_code) WHERE short_code IS NOT NULL');
 db.exec('CREATE INDEX IF NOT EXISTS partner_invitations_city_status ON partner_invitations(city_id, status)');
