@@ -290,7 +290,7 @@
   padding: 11px 16px;
   border-radius: 12px;
   background: var(--accent);
-  color: white;
+  color: var(--accent-contrast);
   font-size: 13px;
   font-weight: 800;
   text-align: center;
