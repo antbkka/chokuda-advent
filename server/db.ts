@@ -250,6 +250,8 @@ const sessionColumns = db.prepare('PRAGMA table_info(sessions)').all() as { name
 if (!sessionColumns.some((column) => column.name === 'city_id')) db.exec('ALTER TABLE sessions ADD COLUMN city_id TEXT');
 const offerColumns = db.prepare('PRAGMA table_info(offers)').all() as { name: string }[];
 if (!offerColumns.some((column) => column.name === 'promo_code')) db.exec('ALTER TABLE offers ADD COLUMN promo_code TEXT');
+if (!offerColumns.some((column) => column.name === 'action_url')) db.exec('ALTER TABLE offers ADD COLUMN action_url TEXT');
+if (!offerColumns.some((column) => column.name === 'action_label')) db.exec("ALTER TABLE offers ADD COLUMN action_label TEXT NOT NULL DEFAULT 'Перейти к партнёру'");
 if (!offerColumns.some((column) => column.name === 'redemption_format')) db.exec("ALTER TABLE offers ADD COLUMN redemption_format TEXT NOT NULL DEFAULT 'qr'");
 const couponColumns = db.prepare('PRAGMA table_info(coupons)').all() as { name: string }[];
 if (!couponColumns.some((column) => column.name === 'redemption_code')) db.exec('ALTER TABLE coupons ADD COLUMN redemption_code TEXT');
