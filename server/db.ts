@@ -250,6 +250,8 @@ const sessionColumns = db.prepare('PRAGMA table_info(sessions)').all() as { name
 if (!sessionColumns.some((column) => column.name === 'city_id')) db.exec('ALTER TABLE sessions ADD COLUMN city_id TEXT');
 const offerColumns = db.prepare('PRAGMA table_info(offers)').all() as { name: string }[];
 if (!offerColumns.some((column) => column.name === 'promo_code')) db.exec('ALTER TABLE offers ADD COLUMN promo_code TEXT');
+if (!offerColumns.some((column) => column.name === 'action_url')) db.exec('ALTER TABLE offers ADD COLUMN action_url TEXT');
+if (!offerColumns.some((column) => column.name === 'action_label')) db.exec("ALTER TABLE offers ADD COLUMN action_label TEXT NOT NULL DEFAULT 'Перейти к партнёру'");
 if (!offerColumns.some((column) => column.name === 'redemption_format')) db.exec("ALTER TABLE offers ADD COLUMN redemption_format TEXT NOT NULL DEFAULT 'qr'");
 const couponColumns = db.prepare('PRAGMA table_info(coupons)').all() as { name: string }[];
 if (!couponColumns.some((column) => column.name === 'redemption_code')) db.exec('ALTER TABLE coupons ADD COLUMN redemption_code TEXT');
@@ -269,13 +271,14 @@ if (offerSchema?.sql.includes('box_type') && !offerSchema.sql.includes("'contras
         door INTEGER NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL,
         terms TEXT NOT NULL DEFAULT '', image_url TEXT, partner_id INTEGER REFERENCES partners(id),
         opens_at TEXT NOT NULL, expires_at TEXT, max_claims INTEGER, promo_code TEXT,
+        action_url TEXT, action_label TEXT NOT NULL DEFAULT 'Перейти к партнёру',
         box_type TEXT NOT NULL DEFAULT 'classic' CHECK(box_type IN ('classic','red','green','gold','cardboard','contrast')),
         animation_type TEXT NOT NULL DEFAULT 'gift_lid' CHECK(animation_type IN ('gift_lid','cardboard_fold','lid_lift','festive_glow')),
         redemption_format TEXT NOT NULL DEFAULT 'qr' CHECK(redemption_format IN ('qr','text')),
         active INTEGER NOT NULL DEFAULT 1, UNIQUE(city_id, door)
       );
-      INSERT INTO offers_chokuda_migration(id,city_id,door,title,description,terms,image_url,partner_id,opens_at,expires_at,max_claims,promo_code,box_type,animation_type,redemption_format,active)
-        SELECT id,city_id,door,title,description,terms,image_url,partner_id,opens_at,expires_at,max_claims,promo_code,box_type,animation_type,COALESCE(redemption_format, 'qr'),active FROM offers;
+      INSERT INTO offers_chokuda_migration(id,city_id,door,title,description,terms,image_url,partner_id,opens_at,expires_at,max_claims,promo_code,action_url,action_label,box_type,animation_type,redemption_format,active)
+        SELECT id,city_id,door,title,description,terms,image_url,partner_id,opens_at,expires_at,max_claims,promo_code,action_url,action_label,box_type,animation_type,COALESCE(redemption_format, 'qr'),active FROM offers;
       DROP TABLE offers;
       ALTER TABLE offers_chokuda_migration RENAME TO offers;
       COMMIT;`);
