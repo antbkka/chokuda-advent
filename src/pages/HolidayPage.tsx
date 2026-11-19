@@ -168,10 +168,9 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
     canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
     const context = canvas.getContext('2d');
     if (!context) { setCameraError('Не удалось подготовить снимок. Попробуйте ещё раз.'); return; }
-    context.save();
-    if (facing === 'user') { context.translate(canvas.width, 0); context.scale(-1, 1); }
+    // Keep the captured image in its natural orientation. The mirrored
+    // selfie preview is a UI convention; it should not mirror the saved photo.
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    context.restore();
     const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
     if (dataUrl.length > 14 * 1024 * 1024) { setCameraError('Снимок получился слишком большим. Попробуй сделать фото ещё раз.'); return; }
     setPreview(dataUrl);
