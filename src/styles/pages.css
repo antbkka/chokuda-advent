@@ -262,3 +262,19 @@
 .partner-brand-links { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 8px; }
 .partner-brand-links a { color: var(--accent); font-size: 12px; font-weight: 700; text-decoration: none; }
 .partner-gift__copy > small { display: block; margin-top: 5px; color: var(--text-secondary); font-size: 11px; }
+
+
+.partner-offer-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  margin-top: 8px;
+  padding: 8px 13px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: white !important;
+  font-size: 12px;
+  font-weight: 800;
+  text-decoration: none;
+}
