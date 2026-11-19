@@ -264,35 +264,60 @@
 .partner-gift__copy > small { display: block; margin-top: 5px; color: var(--text-secondary); font-size: 11px; }
 
 
-.partner-offer-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 36px;
-  margin-top: 8px;
-  padding: 8px 13px;
-  border-radius: 10px;
-  background: var(--accent);
-  color: white !important;
-  font-size: 12px;
-  font-weight: 800;
-  text-decoration: none;
-}
-
-
+.partner-offer-action,
 .gift-partner-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 100%;
   min-height: 44px;
-  margin-top: 12px;
   padding: 11px 16px;
-  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent-contrast) 18%, transparent);
+  border-radius: 13px;
   background: var(--accent);
-  color: white;
+  color: var(--accent-contrast) !important;
   font-size: 13px;
   font-weight: 800;
+  line-height: 1.25;
   text-align: center;
   text-decoration: none;
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--accent-contrast) 14%, transparent);
+  transition: background-color .16s ease, box-shadow .16s ease, transform .16s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.partner-offer-action {
+  margin-top: 8px;
+  min-height: 40px;
+  padding: 9px 13px;
+  font-size: 12px;
+}
+
+.gift-partner-action {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.partner-offer-action:hover,
+.gift-partner-action:hover {
+  background: var(--accent-strong);
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--accent-contrast) 18%, transparent);
+}
+
+.partner-offer-action:active,
+.gift-partner-action:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--accent-contrast) 14%, transparent);
+}
+
+.partner-offer-action:focus-visible,
+.gift-partner-action:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .partner-offer-action,
+  .gift-partner-action {
+    transition: none;
+  }
 }
