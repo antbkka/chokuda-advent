@@ -194,6 +194,7 @@ const calendarOffersStatement = db.prepare(`
     p.name AS partner_name, p.description AS partner_description, p.logo_url AS partner_logo_url,
     p.address AS partner_address, p.phone AS partner_phone, p.website_url AS partner_website_url,
     p.social_url AS partner_social_url, p.booking_url AS partner_booking_url,
+    o.action_url, o.action_label,
     o.opens_at, o.expires_at, c.public_id, c.redemption_code, c.status AS coupon_status,
     t.id AS holiday_task_id, t.type AS holiday_task_type, t.title AS holiday_task_title,
     t.description AS holiday_task_description, t.max_photos AS holiday_task_max_photos
@@ -762,19 +763,20 @@ app.post('/api/partner/partners', requirePartner, requireOrganizer, (_req, res) 
 app.post('/api/partner/offers', requirePartner, requireOrganizer, (req, res) => {
   const partner = res.locals.partner as Partner;
   if (partner.role !== 'organizer') return res.status(403).json({ error: 'Управлять календарём может только организатор.' });
-  const { door, title, description, terms = '', opensAt, expiresAt = null, imageUrl = null, partnerId = null, maxClaims = null, promoCode = null, active = true, boxType = DEFAULT_BOX_TYPE, animationType = DEFAULT_ANIMATION, redemptionFormat = 'qr' } = req.body as {
+  const { door, title, description, terms = '', opensAt, expiresAt = null, imageUrl = null, partnerId = null, maxClaims = null, promoCode = null, active = true, boxType = DEFAULT_BOX_TYPE, animationType = DEFAULT_ANIMATION, redemptionFormat = 'qr', actionUrl = null, actionLabel = 'Перейти к партнёру' } = req.body as {
     door?: number; title?: string; description?: string; terms?: string; opensAt?: string;
-    expiresAt?: string | null; imageUrl?: string | null; partnerId?: number | null; maxClaims?: number | null; promoCode?: string | null; active?: boolean; boxType?: string; animationType?: string; redemptionFormat?: string;
+    expiresAt?: string | null; imageUrl?: string | null; partnerId?: number | null; maxClaims?: number | null; promoCode?: string | null; active?: boolean; boxType?: string; animationType?: string; redemptionFormat?: string; actionUrl?: string | null; actionLabel?: string;
   };
   if (!Number.isInteger(door) || Number(door) < 1 || Number(door) > Math.min(24, Number(process.env.CALENDAR_DOORS ?? 24)) || !title?.trim() || !description?.trim() || !opensAt || Number.isNaN(Date.parse(opensAt)))
     return res.status(400).json({ error: 'Укажите номер окошка, название, описание и корректную дату открытия.' });
   if (!partnerId || !db.prepare("SELECT id FROM partners WHERE id = ? AND city_id = ? AND role = 'partner'").get(partnerId, partner.city_id))
     return res.status(400).json({ error: 'Партнёр должен относиться к этому городу.' });
   if (maxClaims !== null && (!Number.isInteger(maxClaims) || maxClaims < 1)) return res.status(400).json({ error: 'Лимит должен быть целым числом больше нуля.' });
+  if (actionUrl && !/^https?:\\/\\//i.test(actionUrl)) return res.status(400).json({ error: 'Ссылка должна начинаться с http:// или https://.' });
   if (!isBoxType(boxType) || !isOpeningAnimation(animationType) || !['qr', 'text'].includes(redemptionFormat)) return res.status(400).json({ error: 'Выберите доступный дизайн, анимацию и формат погашения.' });
   try {
-    const result = db.prepare(`INSERT INTO offers(city_id, door, title, description, terms, image_url, partner_id, opens_at, expires_at, max_claims, promo_code, active, box_type, animation_type, redemption_format)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(partner.city_id, Number(door), title.trim(), description.trim(), terms, imageUrl, Number(partnerId), opensAt, expiresAt, maxClaims, promoCode?.trim() || null, active ? 1 : 0, boxType, animationType, redemptionFormat);
+    const result = db.prepare(`INSERT INTO offers(city_id, door, title, description, terms, image_url, partner_id, opens_at, expires_at, max_claims, promo_code, active, box_type, animation_type, redemption_format, action_url, action_label)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(partner.city_id, Number(door), title.trim(), description.trim(), terms, imageUrl, Number(partnerId), opensAt, expiresAt, maxClaims, promoCode?.trim() || null, active ? 1 : 0, boxType, animationType, redemptionFormat, actionUrl, String(actionLabel).trim().slice(0, 40) || 'Перейти к партнёру');
     res.status(201).json({ id: result.lastInsertRowid });
   } catch (cause) {
     return res.status(409).json({ error: 'Для этого окошка уже заведено предложение.' });
@@ -793,10 +795,12 @@ app.patch('/api/partner/offers/:offerId', requirePartner, requireOrganizer, (req
   if ('door' in req.body && db.prepare('SELECT id FROM offers WHERE city_id = ? AND door = ? AND id <> ?').get(partner.city_id, req.body.door, offer.id)) return res.status(409).json({ error: 'Этот день уже занят. Перетащите дни в нужном порядке.' });
   if ('boxType' in req.body && !isBoxType(req.body.boxType)) return res.status(400).json({ error: 'Выберите доступный дизайн коробки.' });
   if ('animationType' in req.body && !isOpeningAnimation(req.body.animationType)) return res.status(400).json({ error: 'Выберите доступный тип анимации.' });
+  if ('actionUrl' in req.body && req.body.actionUrl && !/^https?:\\/\\//i.test(req.body.actionUrl)) return res.status(400).json({ error: 'Ссылка должна начинаться с http:// или https://.' });
+  if ('actionLabel' in req.body && (typeof req.body.actionLabel !== 'string' || req.body.actionLabel.length > 40)) return res.status(400).json({ error: 'Название кнопки должно быть не длиннее 40 символов.' });
   if ('redemptionFormat' in req.body && !['qr', 'text'].includes(req.body.redemptionFormat)) return res.status(400).json({ error: 'Выберите корректный формат погашения.' });
   if ('expiresAt' in req.body && req.body.expiresAt !== null && Number.isNaN(Date.parse(req.body.expiresAt))) return res.status(400).json({ error: 'Проверьте срок действия.' });
   if ('maxClaims' in req.body && req.body.maxClaims !== null && (!Number.isInteger(req.body.maxClaims) || req.body.maxClaims < 1)) return res.status(400).json({ error: 'Лимит должен быть целым числом больше нуля.' });
-  const fields: Record<string, string> = { title: 'title', description: 'description', terms: 'terms', door: 'door', opensAt: 'opens_at', expiresAt: 'expires_at', imageUrl: 'image_url', partnerId: 'partner_id', maxClaims: 'max_claims', promoCode: 'promo_code', boxType: 'box_type', animationType: 'animation_type', redemptionFormat: 'redemption_format' };
+  const fields: Record<string, string> = { title: 'title', description: 'description', terms: 'terms', door: 'door', opensAt: 'opens_at', expiresAt: 'expires_at', imageUrl: 'image_url', partnerId: 'partner_id', maxClaims: 'max_claims', promoCode: 'promo_code', boxType: 'box_type', animationType: 'animation_type', redemptionFormat: 'redemption_format', actionUrl: 'action_url', actionLabel: 'action_label' };
   const updates: string[] = []; const values: SQLInputValue[] = [];
   for (const [key, column] of Object.entries(fields)) if (key in req.body) { updates.push(`${column} = ?`); values.push((req.body[key] ?? null) as SQLInputValue); }
   if ('active' in req.body) { updates.push('active = ?'); values.push(req.body.active ? 1 : 0); }
