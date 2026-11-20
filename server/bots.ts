@@ -658,7 +658,7 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
       console.error(`Bot ${cityId} Mini App menu button setup failed: ${detail}`);
     });
   }
-  const welcome = `Добро пожаловать в новогодний адвент ${city.name}!\n\nОткрывайте окошки, забирайте предложения городских партнёров и показывайте персональный QR-код при посещении. Каждый код действует один раз.`;
+  const welcome = (firstName: string) => `${firstName || 'Друг'}, вы приглашены в мир грёз и исполнения новогодних желаний`;
   bot.start((ctx) => {
     const text = ctx.message && 'text' in ctx.message ? ctx.message.text : '';
     const payload = text.split(/\s+/, 2)[1] ?? '';
@@ -677,7 +677,7 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
       const message = `Готово, ${redeemed.name}! Доступ ${roleLabel} в городе активирован. Откройте кабинет кнопкой ниже.`;
       return button ? ctx.reply(message, button) : ctx.reply(`${message}\n\nКалендарь скоро появится.`);
     }
-    return button ? ctx.reply(welcome, button) : ctx.reply(`${welcome}\n\nКалендарь скоро появится.`);
+    return button ? ctx.reply(welcome(ctx.from.first_name), button) : ctx.reply(welcome(ctx.from.first_name));
   });
   bot.command('id', (ctx) => ctx.reply(`Ваш Telegram ID: ${ctx.from.id}. Для доступа партнёра попросите главного администратора прислать одноразовую ссылку-приглашение и откройте её через этот бот.`));
 
