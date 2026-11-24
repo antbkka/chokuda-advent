@@ -7,10 +7,12 @@ const appRoutes = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8
 const adminPage = readFileSync(new URL('../src/pages/AdminPage.tsx', import.meta.url), 'utf8');
 const partnerPage = readFileSync(new URL('../src/pages/PartnerPage.tsx', import.meta.url), 'utf8');
 
-test('organizers have an Admin-only bottom navigation and avatar returns to the admin workspace', () => {
-  assert.match(appShell, /isOrganizer\s*\?\s*\[\{\s*path:[^\]]+label:\s*'Админ'/s);
-  assert.match(appShell, /user\?\.role === 'organizer' \? 'admin' : 'partner'/);
-  assert.match(appRoutes, /session\?\.partner\?\.role === 'organizer'\) return <Navigate to=\{`\/\$\{city\}\/admin`\} replace \/>/);
+test('organizer navigation is role-scoped and participants and partners keep their own bottom tabs', () => {
+  assert.ok(appShell.includes('if (isOrganizer) return null;'));
+  assert.ok(appShell.includes("(item.label === t('admin') && user?.role === 'organizer')"));
+  assert.match(appShell, /isPartner\s*\?\s*\[\{\s*path:[^\]]+label:\s*'Кабинет'/s);
+  assert.match(appShell, /label:\s*t\('profile'\)/);
+  assert.match(appRoutes, /session\?\.partner\?\.role === 'organizer'\) return <Navigate to=\{\`\/\$\{city\}\/admin\`\} replace \/>/);
 });
 
 test('the non-functional admin Settings section is absent', () => {
