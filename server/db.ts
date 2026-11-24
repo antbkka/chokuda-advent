@@ -225,6 +225,28 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS wish_delivery_log_city ON wish_delivery_log(city_id, created_at);
 `);
 
+// Older databases enforced one wish per recipient forever. Rebuild the table so a
+// recipient may receive another wish on a later assignment day while preserving history.
+const wishAssignmentSchema = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'wish_assignments'").get() as { sql: string } | undefined;
+if (wishAssignmentSchema?.sql.includes('UNIQUE(city_id, recipient_user_id)')) {
+  db.exec(`BEGIN IMMEDIATE;
+    CREATE TABLE wish_assignments_migration (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      city_id TEXT NOT NULL REFERENCES cities(id),
+      wish_id INTEGER NOT NULL UNIQUE REFERENCES wishes(id) ON DELETE CASCADE,
+      recipient_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      assignment_key TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(city_id, recipient_user_id, assignment_key)
+    );
+    INSERT INTO wish_assignments_migration(id, city_id, wish_id, recipient_user_id, assignment_key, created_at)
+      SELECT id, city_id, wish_id, recipient_user_id, assignment_key, created_at FROM wish_assignments;
+    DROP TABLE wish_assignments;
+    ALTER TABLE wish_assignments_migration RENAME TO wish_assignments;
+    COMMIT;`);
+  db.exec('CREATE INDEX IF NOT EXISTS wish_assignments_city_recipient ON wish_assignments(city_id, recipient_user_id)');
+}
+
 const partnerColumns = db.prepare('PRAGMA table_info(partners)').all() as { name: string }[];
 if (!partnerColumns.some((column) => column.name === 'telegram_id')) db.exec('ALTER TABLE partners ADD COLUMN telegram_id TEXT');
 if (!partnerColumns.some((column) => column.name === 'is_superadmin')) db.exec('ALTER TABLE partners ADD COLUMN is_superadmin INTEGER NOT NULL DEFAULT 0');
