@@ -36,9 +36,9 @@ test('offers without coupons export numeric zero counters instead of null', () =
 
 test('partner action links keep readable dark text on the lime accent in both profile and gift views', () => {
  const pages = readFileSync(new URL('../src/styles/pages.css', import.meta.url), 'utf8');
- const partnerAction = pages.match(/\.partner-offer-action\\s*\\{([^}]*)\\}/)?.[1] ?? '';
- const giftAction = pages.match(/\.gift-partner-action\\s*\\{([^}]*)\\}/)?.[1] ?? '';
- assert.match(partnerAction, /color:\\s*var\\(--accent-contrast\\)\\s*!important/);
- assert.match(giftAction, /color:\\s*var\\(--accent-contrast\\)/);
- assert.doesNotMatch(partnerAction, /color:\\s*white/i);
+ const partnerAction = pages.match(/\.partner-offer-action\s*\{([^}]*)\}/)?.[1] ?? '';
+ const giftAction = pages.match(/\.gift-partner-action\s*\{([^}]*)\}/)?.[1] ?? '';
+ assert.match(partnerAction, /color:\s*var\(--accent-contrast\)\s*!important/);
+ assert.match(giftAction, /color:\s*var\(--accent-contrast\)/);
+ assert.doesNotMatch(partnerAction, /color:\s*white/i);
 });
