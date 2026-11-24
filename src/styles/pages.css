@@ -273,10 +273,24 @@
   padding: 8px 13px;
   border-radius: 10px;
   background: var(--accent);
-  color: white !important;
+  color: var(--accent-contrast) !important;
   font-size: 12px;
   font-weight: 800;
   text-decoration: none;
+  transition: filter 160ms ease, transform 160ms ease;
+}
+
+.partner-offer-action:hover,
+.gift-partner-action:hover {
+  color: var(--accent-contrast) !important;
+  filter: brightness(.96);
+}
+
+.partner-offer-action:focus-visible,
+.gift-partner-action:focus-visible {
+  color: var(--accent-contrast) !important;
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
 }
 
 
