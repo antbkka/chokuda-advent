@@ -241,13 +241,16 @@ async function couponScenario() {
   assert.equal(database.isTransaction, false);
   database.exec('BEGIN IMMEDIATE');
   database.exec('ROLLBACK');
-  database.prepare('UPDATE partners SET name = ?, short_code = ? WHERE id = (SELECT partner_id FROM offers WHERE id = ?)').run('Updated after failed claim', 'TEST', textOffer.id);
-  assert.equal((database.prepare("SELECT name FROM partners WHERE id = (SELECT partner_id FROM offers WHERE id = ?)").get(textOffer.id) as { name: string }).name, 'Updated after failed claim');
+  const textPartner = database.prepare('SELECT partner_id FROM offers WHERE id = ?').get(textOffer.id) as { partner_id: number };
+  const shortCodeSave = await request(`/api/partner/partners/${textPartner.partner_id}/short-code`, adminId, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shortCode: 'TEST' }) });
+  assert.equal(shortCodeSave.status, 200, 'organizer can assign a partner short code');
+  const invalidShortCode = await request(`/api/partner/partners/${textPartner.partner_id}/short-code`, adminId, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shortCode: 'bad name' }) });
+  assert.equal(invalidShortCode.status, 400, 'short codes reject spaces and unsupported characters');
   const textClaim = await request(`/api/offers/${textOffer.id}/claim`, guestId, { method: 'POST' });
   const textCoupon = await textClaim.json() as { id: string; redemptionCode: string | null; qr: string | null };
   assert.equal(textClaim.status, 201);
   assert.equal(textCoupon.qr, null);
-  assert.match(textCoupon.redemptionCode ?? '', /^RND-TEST-/);
+  assert.match(textCoupon.redemptionCode ?? '', /^RND-TEST-[A-HJ-NP-Z2-9]{5}$/);
   const textInspect = await request('/api/partner/coupons/inspect', partnerId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: textCoupon.redemptionCode?.toLowerCase() }) });
   assert.equal((await textInspect.json() as { valid: boolean }).valid, true);
   const textRedeem = await request('/api/partner/coupons/redeem', partnerId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: textCoupon.redemptionCode?.toLowerCase() }) });
@@ -255,7 +258,7 @@ async function couponScenario() {
 
   const offer = database.prepare('SELECT id, partner_id FROM offers WHERE door = 2').get() as { id: number; partner_id: number };
   const first = await request(`/api/offers/${offer.id}/claim`, guestId, { method: 'POST' });
-  const firstCoupon = await first.json() as { id: string; qr: string };
+  const firstCoupon = await first.json() as { id: string; qr: string; redemptionCode: string; redemptionFormat: string };
   assert.equal(first.status, 201);
   database.prepare('UPDATE coupons SET public_id = ? WHERE public_id = ?').run('abcdef1234567890', firstCoupon.id);
   const second = await request(`/api/offers/${offer.id}/claim`, guestId, { method: 'POST' });
@@ -268,10 +271,18 @@ async function couponScenario() {
   assert.equal((await inspectLower.json() as { valid: boolean }).valid, true);
   const inspectUpper = await request('/api/partner/coupons/inspect', partnerId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: 'ABCDEF1234567890' }) });
   assert.equal((await inspectUpper.json() as { valid: boolean }).valid, true);
-  const redeem = await request('/api/partner/coupons/redeem', partnerId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: 'ABCDEF1234567890' }) });
+  const redeem = await request('/api/partner/coupons/redeem', partnerId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: firstCoupon.redemptionCode }) });
   assert.equal(redeem.status, 200);
-  const repeatRedeem = await request('/api/partner/coupons/redeem', partnerId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: 'ABCDEF1234567890' }) });
+  assert.equal((database.prepare('SELECT redeemed_by, redeemed_method FROM coupons WHERE redemption_code = ?').get(firstCoupon.redemptionCode) as { redeemed_by: number | null; redeemed_method: string }).redeemed_by, null, 'employee identity is not stored for partner statistics');
+  assert.equal((database.prepare('SELECT redeemed_method FROM coupons WHERE redemption_code = ?').get(firstCoupon.redemptionCode) as { redeemed_method: string }).redeemed_method, 'qr');
+  const repeatRedeem = await request('/api/partner/coupons/redeem', partnerId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: firstCoupon.redemptionCode }) });
   assert.equal(repeatRedeem.status, 409);
+  const redemptionLog = await request('/api/partner/redemptions', partnerId);
+  assert.equal(redemptionLog.status, 200);
+  const logRows = await redemptionLog.json() as Record<string, unknown>[];
+  const logged = logRows.find((row) => row.code === firstCoupon.redemptionCode);
+  assert.ok(logged && logged.redeemed_at && logged.offer_title, 'redemption log records offer, date and time');
+  assert.deepEqual(Object.keys(logged).sort(), ['code', 'method', 'offer_title', 'partner_name', 'redeemed_at'].sort(), 'redemption statistics omit user and employee identifiers');
 
   const claimOffer = database.prepare('SELECT id FROM offers WHERE door = 2').get() as { id: number };
   database.prepare('INSERT INTO users(telegram_id, first_name) VALUES (?, ?)').run(`rostov:${claimFailureUserId}`, 'Claim failure user');
