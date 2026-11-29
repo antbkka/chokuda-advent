@@ -42,3 +42,18 @@ test('partner action links keep readable dark text on the lime accent in both pr
  assert.match(giftAction, /color:\s*var\(--accent-contrast\)/);
  assert.doesNotMatch(partnerAction, /color:\s*white/i);
 });
+
+
+test('offer editor configures QR or text redemption and partner short codes', () => {
+ const calendar = readFileSync(new URL('../src/pages/CalendarPage.tsx', import.meta.url), 'utf8');
+ const partnerApp = readFileSync(new URL('../src/PartnerApp.tsx', import.meta.url), 'utf8');
+ assert.ok(admin.includes('Как пользователь предъявляет промокод'));
+ assert.ok(admin.includes("redemptionFormat: form.redemptionFormat"));
+ assert.ok(admin.includes('Короткое имя промокода'));
+ assert.ok(calendar.includes("selected.redemption_format === 'text' && redemptionCode"));
+ assert.ok(calendar.includes("selected.redemption_format !== 'text' && qr"));
+ assert.ok(partnerApp.includes("'/api/partner/redemptions'"));
+ assert.ok(partnerApp.includes('История погашений'));
+ assert.ok(server.includes('redeemed_by = NULL'));
+ assert.ok(server.includes('c.redeemed_at AS redeemed_at'));
+});
