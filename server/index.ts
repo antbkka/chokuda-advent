@@ -755,7 +755,7 @@ app.get('/api/partner/partners', requirePartner, requireOrganizer, (req, res) =>
 app.get('/api/partner/staff', requirePartner, requireOrganizer, (req, res) => {
   const admin = res.locals.partner as Partner;
   const where = admin.is_superadmin ? '' : " AND role = 'partner' AND is_superadmin = 0";
-  const staff = db.prepare(`SELECT id, name, telegram_id, role, is_superadmin, COALESCE(status, 'active') AS status FROM partners WHERE city_id = ? AND active = 1${where} ORDER BY is_superadmin DESC, role, name`).all(admin.city_id) as { id: number; name: string; telegram_id: string | null; role: string; is_superadmin: number; status: string }[];
+  const staff = db.prepare(`SELECT id, name, telegram_id, role, is_superadmin, short_code, COALESCE(status, 'active') AS status FROM partners WHERE city_id = ? AND active = 1${where} ORDER BY is_superadmin DESC, role, name`).all(admin.city_id) as { id: number; name: string; telegram_id: string | null; role: string; is_superadmin: number; short_code: string | null; status: string }[];
   res.json(staff.map((item) => ({ ...item, isSuperadmin: Boolean(item.is_superadmin) })));
 });
 
