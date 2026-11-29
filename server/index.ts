@@ -551,46 +551,49 @@ app.post('/api/offers/:offerId/claim', requireUser, asyncHandler(async (req, res
   if (Date.now() < Date.parse(offer.opens_at)) return res.status(403).json({ error: 'Это окошко ещё закрыто.' });
   if (offer.expires_at && Date.now() > Date.parse(offer.expires_at)) return res.status(410).json({ error: 'Срок действия предложения закончился.' });
 
-  const publicId = randomBytes(10).toString('hex');
-  const partner = db.prepare('SELECT short_code FROM partners WHERE id = ?').get(offer.partner_id) as { short_code?: string | null } | undefined;
-  if (offer.redemption_format === 'text' && !partner?.short_code) return res.status(409).json({ error: 'Для текстового кода администратор должен назначить короткое имя партнёра.' });
+  const partner = db.prepare('SELECT short_code FROM partners WHERE id = ? AND city_id = ?').get(offer.partner_id, offer.city_id) as { short_code?: string | null } | undefined;
+  if (!partner?.short_code) return res.status(409).json({ error: 'Для этого заведения администратор ещё не настроил короткое имя промокода.' });
+  const cityCode = offer.city_id === 'rostov' ? 'RND' : 'KRD';
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const makeCode = () => {
+    let suffix = '';
+    let candidate = '';
+    do {
+      suffix = Array.from(randomBytes(5), (byte) => alphabet[byte & 31]).join('');
+      candidate = `${cityCode}-${partner.short_code}-${suffix}`;
+    } while (db.prepare('SELECT id FROM coupons WHERE redemption_code = ?').get(candidate));
+    return candidate;
+  };
   try {
-    // Prepare the QR before opening the SQLite write transaction. If rendering fails,
-    // no new coupon is committed without a QR that the participant can actually use.
-    const beforeTransaction = offer.redemption_format === 'text' ? undefined
-      : db.prepare('SELECT public_id FROM coupons WHERE offer_id = ? AND user_id = ?').get(offer.id, userId) as { public_id: string } | undefined;
-    const qrValue = beforeTransaction?.public_id ?? publicId;
-    const preparedQr = offer.redemption_format === 'text' ? null : await generateQr(qrValue);
+    const beforeTransaction = db.prepare('SELECT public_id, redemption_code FROM coupons WHERE offer_id = ? AND user_id = ?').get(offer.id, userId) as { public_id: string; redemption_code: string | null } | undefined;
+    const candidateCode = beforeTransaction?.redemption_code ?? makeCode();
+    const preparedQr = offer.redemption_format === 'qr' ? await generateQr(candidateCode) : null;
 
     db.exec('BEGIN IMMEDIATE');
-    const existing = db.prepare('SELECT public_id FROM coupons WHERE offer_id = ? AND user_id = ?').get(offer.id, userId) as { public_id: string } | undefined;
+    const existing = db.prepare('SELECT public_id, redemption_code FROM coupons WHERE offer_id = ? AND user_id = ?').get(offer.id, userId) as { public_id: string; redemption_code: string | null } | undefined;
     let id = existing?.public_id;
+    let redemptionCode = existing?.redemption_code ?? candidateCode;
     if (!id && offer.max_claims !== null) {
       const count = (db.prepare('SELECT COUNT(*) AS count FROM coupons WHERE offer_id = ?').get(offer.id) as { count: number }).count;
       if (count >= offer.max_claims) throw new Error('LIMIT_REACHED');
     }
     if (!id) {
-      let redemptionCode: string | null = null;
-      if (offer.redemption_format === 'text') {
-        const cityCode = offer.city_id === 'rostov' ? 'RND' : 'KRD';
-        const shortCode = partner!.short_code as string;
-        const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        do { redemptionCode = `${cityCode}-${shortCode.toUpperCase()}-${Array.from({ length: 6 }, () => alphabet[randomBytes(1)[0] % alphabet.length]).join('')}`; } while (db.prepare('SELECT id FROM coupons WHERE redemption_code = ?').get(redemptionCode));
-      }
+      const publicId = randomBytes(10).toString('hex');
       db.prepare('INSERT INTO coupons(public_id, secret_hash, redemption_code, offer_id, user_id) VALUES (?, ?, ?, ?, ?)')
         .run(publicId, createHash('sha256').update(publicId).digest('hex'), redemptionCode, offer.id, userId);
       if (process.env.NODE_ENV === 'test' && process.env.TEST_FORCE_CLAIM_ERROR === '1') throw new Error('TEST_CLAIM_FAILURE');
       id = publicId;
+    } else if (!existing?.redemption_code) {
+      db.prepare('UPDATE coupons SET redemption_code = ? WHERE public_id = ? AND redemption_code IS NULL').run(redemptionCode, id);
     }
-    const row = db.prepare('SELECT redemption_code FROM coupons WHERE public_id = ?').get(id) as { redemption_code?: string | null } | undefined;
+    const row = db.prepare('SELECT redemption_code FROM coupons WHERE public_id = ?').get(id) as { redemption_code: string } | undefined;
+    redemptionCode = row?.redemption_code ?? redemptionCode;
     db.exec('COMMIT');
 
-    // A concurrent request may have claimed the offer between the preflight read
-    // and BEGIN IMMEDIATE. In that rare case, render the QR for the winning coupon.
-    const qr = offer.redemption_format === 'text' ? null
-      : id === qrValue ? preparedQr : await generateQr(id);
-
-    res.status(201).json({ id, qr, redemptionCode: row?.redemption_code ?? null, redemptionFormat: offer.redemption_format ?? 'qr' });
+    const qr = offer.redemption_format === 'qr'
+      ? (redemptionCode === candidateCode && preparedQr ? preparedQr : await generateQr(redemptionCode))
+      : null;
+    res.status(201).json({ id, qr, redemptionCode, redemptionFormat: offer.redemption_format ?? 'qr' });
   } catch (error) {
     try { db.exec('ROLLBACK'); } catch { /* no open transaction */ }
     if (error instanceof Error && error.message === 'LIMIT_REACHED') return res.status(409).json({ error: 'Предложение уже закончилось.' });
@@ -599,12 +602,26 @@ app.post('/api/offers/:offerId/claim', requireUser, asyncHandler(async (req, res
 }));
 
 app.get('/api/coupons/:publicId/qr', requireUser, asyncHandler(async (req, res) => {
-  const row = db.prepare(`SELECT c.public_id, c.redemption_code, c.status, o.redemption_format FROM coupons c JOIN users u ON u.id = c.user_id JOIN offers o ON o.id = c.offer_id
+  const row = db.prepare(`SELECT c.public_id, c.redemption_code, c.offer_id, c.status, o.city_id, o.redemption_format
+    FROM coupons c JOIN users u ON u.id = c.user_id JOIN offers o ON o.id = c.offer_id
     WHERE c.public_id = ? AND u.id = ? AND o.city_id = ?`)
-    .get(req.params.publicId, res.locals.user.id, req.header('x-advent-city') ?? '') as { public_id: string; redemption_code?: string | null; status: string; redemption_format?: string } | undefined;
+    .get(req.params.publicId, res.locals.user.id, req.header('x-advent-city') ?? '') as { public_id: string; redemption_code?: string | null; offer_id: number; city_id: string; status: string; redemption_format?: string } | undefined;
   if (!row) return res.status(404).json({ error: 'Купон не найден.' });
-  const qr = row.redemption_format === 'text' ? null : await generateQr(row.public_id);
-  res.json({ qr, status: row.status, redemptionCode: row.redemption_code ?? null, redemptionFormat: row.redemption_format ?? 'qr' });
+  let redemptionCode = row.redemption_code ?? null;
+  if (!redemptionCode) {
+    const partner = db.prepare('SELECT short_code FROM partners WHERE id = (SELECT partner_id FROM offers WHERE id = ?)').get(row.offer_id) as { short_code: string | null } | undefined;
+    if (!partner?.short_code) return res.status(409).json({ error: 'Для заведения не настроено короткое имя промокода.' });
+    const prefix = row.city_id === 'rostov' ? 'RND' : 'KRD';
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let candidate = '';
+    do {
+      candidate = `${prefix}-${partner.short_code}-${Array.from(randomBytes(5), (byte) => alphabet[byte & 31]).join('')}`;
+    } while (db.prepare('SELECT id FROM coupons WHERE redemption_code = ?').get(candidate));
+    db.prepare('UPDATE coupons SET redemption_code = ? WHERE public_id = ? AND redemption_code IS NULL').run(candidate, row.public_id);
+    redemptionCode = candidate;
+  }
+  const qr = row.redemption_format === 'text' ? null : await generateQr(redemptionCode);
+  res.json({ qr, status: row.status, redemptionCode, redemptionFormat: row.redemption_format ?? 'qr' });
 }));
 
 app.post('/api/partner/login', (req, res) => {
@@ -640,11 +657,12 @@ app.post('/api/partner/coupons/redeem', requirePartner, (req, res) => {
   const code = rawCode.toUpperCase();
   const partner = res.locals.partner as Partner;
   // A conditional write makes the redemption atomic: only one simultaneous request can win.
-  const result = db.prepare(`UPDATE coupons SET status = 'redeemed', redeemed_at = CURRENT_TIMESTAMP, redeemed_by = ?, redeemed_method = CASE WHEN redemption_code = ? THEN 'text' ELSE 'qr' END
+  const result = db.prepare(`UPDATE coupons SET status = 'redeemed', redeemed_at = CURRENT_TIMESTAMP, redeemed_by = NULL,
+      redeemed_method = (SELECT redemption_format FROM offers WHERE offers.id = coupons.offer_id)
       WHERE (lower(public_id) = lower(?) OR redemption_code = ?) AND status = 'active' AND offer_id IN
       (SELECT id FROM offers WHERE city_id = ? AND (partner_id = ? OR ? = 'organizer')
         AND (expires_at IS NULL OR julianday(expires_at) >= julianday('now')))`)
-    .run(partner.id, code, rawCode, code, partner.city_id, partner.id, partner.role);
+    .run(rawCode, code, partner.city_id, partner.id, partner.role);
   if (result.changes !== 1) return res.status(409).json({ redeemed: false, error: 'Код уже использован или недействителен.' });
   res.json({ redeemed: true });
 });
@@ -687,6 +705,18 @@ app.get('/api/partner/offers', requirePartner, (req, res) => {
   res.json(offers);
 });
 
+app.get('/api/partner/redemptions', requirePartner, (req, res) => {
+  const partner = res.locals.partner as Partner;
+  const rows = db.prepare(`SELECT c.redemption_code AS code, o.title AS offer_title, p.name AS partner_name,
+      c.redeemed_at AS redeemed_at, c.redeemed_method AS method
+    FROM coupons c JOIN offers o ON o.id = c.offer_id
+    LEFT JOIN partners p ON p.id = o.partner_id
+    WHERE o.city_id = ? AND c.status = 'redeemed' AND (? = 'organizer' OR o.partner_id = ?)
+    ORDER BY datetime(c.redeemed_at) DESC LIMIT 200`)
+    .all(partner.city_id, partner.role, partner.id);
+  res.json(rows);
+});
+
 app.get('/api/partner/analytics', requirePartner, requireOrganizer, (req, res) => {
   const organizer = res.locals.partner as Partner;
   if (organizer.role !== 'organizer') return res.status(403).json({ error: 'Статистика доступна организатору.' });
@@ -719,7 +749,7 @@ app.post('/api/partner/offers/reorder', requirePartner, requireOrganizer, (req, 
 app.get('/api/partner/partners', requirePartner, requireOrganizer, (req, res) => {
   const partner = res.locals.partner as Partner;
   if (partner.role !== 'organizer') return res.status(403).json({ error: 'Нет доступа к списку партнёров.' });
-  res.json(db.prepare("SELECT id, name FROM partners WHERE city_id = ? AND active = 1 AND role = 'partner' ORDER BY name").all(partner.city_id));
+  res.json(db.prepare("SELECT id, name, short_code FROM partners WHERE city_id = ? AND active = 1 AND role = 'partner' ORDER BY name").all(partner.city_id));
 });
 
 app.get('/api/partner/staff', requirePartner, requireOrganizer, (req, res) => {
@@ -727,6 +757,22 @@ app.get('/api/partner/staff', requirePartner, requireOrganizer, (req, res) => {
   const where = admin.is_superadmin ? '' : " AND role = 'partner' AND is_superadmin = 0";
   const staff = db.prepare(`SELECT id, name, telegram_id, role, is_superadmin, COALESCE(status, 'active') AS status FROM partners WHERE city_id = ? AND active = 1${where} ORDER BY is_superadmin DESC, role, name`).all(admin.city_id) as { id: number; name: string; telegram_id: string | null; role: string; is_superadmin: number; status: string }[];
   res.json(staff.map((item) => ({ ...item, isSuperadmin: Boolean(item.is_superadmin) })));
+});
+
+app.patch('/api/partner/partners/:partnerId/short-code', requirePartner, requireOrganizer, (req, res) => {
+  const organizer = res.locals.partner as Partner;
+  const target = db.prepare("SELECT id FROM partners WHERE id = ? AND city_id = ? AND active = 1 AND role = 'partner'")
+    .get(Number(req.params.partnerId), organizer.city_id) as { id: number } | undefined;
+  if (!target) return res.status(404).json({ error: 'Партнёр не найден в этом городе.' });
+  const shortCode = String(req.body?.shortCode ?? '').trim().toUpperCase();
+  if (!/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(shortCode) || shortCode.length < 3 || shortCode.length > 32)
+    return res.status(400).json({ error: 'Короткое имя: от 3 до 32 символов, только латинские буквы, цифры и дефисы.' });
+  try {
+    db.prepare('UPDATE partners SET short_code = ? WHERE id = ? AND city_id = ?').run(shortCode, target.id, organizer.city_id);
+    res.json({ saved: true, shortCode });
+  } catch {
+    res.status(409).json({ error: 'Такое короткое имя уже используется в этом городе.' });
+  }
 });
 
 app.post('/api/partner/invitations', requirePartner, requireOrganizer, (req, res) => {
