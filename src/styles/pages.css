@@ -310,3 +310,81 @@
   text-align: center;
   text-decoration: none;
 }
+
+
+/* Partner admin cards: keep the short-code editor and actions aligned on mobile. */
+.partner-admin-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+}
+.partner-admin-row__main {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+}
+.partner-short-code-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 9px;
+  min-width: 0;
+}
+.partner-short-code-editor > .ui-field {
+  min-width: 0;
+  width: 100%;
+}
+.partner-short-code-editor > .ui-button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.partner-admin-row > .ui-chip {
+  align-self: start;
+  margin-top: 2px;
+}
+.partner-admin-row > .ui-button[aria-label] {
+  align-self: start;
+}
+@media (max-width: 767px) {
+  .partner-admin-row {
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 14px;
+  }
+  .partner-admin-row__main {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    gap: 8px;
+  }
+  .partner-admin-row > .ui-chip {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .partner-admin-row > .ui-button[aria-label] {
+    grid-column: 3;
+    grid-row: 2;
+    justify-self: end;
+  }
+  .partner-short-code-editor {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+}
+@media (max-width: 420px) {
+  .partner-admin-row {
+    grid-template-columns: 38px minmax(0, 1fr);
+  }
+  .partner-admin-row > .ui-chip,
+  .partner-admin-row > .ui-button[aria-label] {
+    grid-column: 2;
+    grid-row: auto;
+    justify-self: start;
+  }
+  .partner-short-code-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .partner-short-code-editor > .ui-button {
+    width: 100%;
+  }
+}
