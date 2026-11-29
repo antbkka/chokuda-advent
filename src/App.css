@@ -156,3 +156,15 @@
   .day-card { min-height: 88px; border-radius: 17px; }
 }
 @media (min-width: 700px) { .hero { min-height: 360px; } .calendar-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+
+
+.partner-admin-row { align-items: flex-start; }
+.partner-admin-row__main { min-width: 0; flex: 1; display: grid; gap: 6px; }
+.partner-admin-row__main > strong { color: var(--text-primary, inherit); }
+.partner-admin-row__main > small { color: var(--text-muted, #777); }
+.partner-short-code-editor { display: flex; align-items: flex-end; gap: 10px; max-width: 520px; margin-top: 6px; }
+.partner-short-code-editor > :first-child { flex: 1; min-width: 0; }
+@media (max-width: 640px) {
+  .partner-admin-row { flex-wrap: wrap; }
+  .partner-short-code-editor { align-items: stretch; flex-direction: column; }
+}
