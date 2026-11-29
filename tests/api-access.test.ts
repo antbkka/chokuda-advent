@@ -255,7 +255,7 @@ async function couponScenario() {
   assert.equal((await textInspect.json() as { valid: boolean }).valid, true);
   const textRedeem = await request('/api/partner/coupons/redeem', partnerId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: textCoupon.redemptionCode?.toLowerCase() }) });
   assert.equal(textRedeem.status, 200);
-  assert.deepEqual(database.prepare('SELECT redeemed_by, redeemed_method FROM coupons WHERE redemption_code = ?').get(textCoupon.redemptionCode), { redeemed_by: null, redeemed_method: 'text' });
+  assert.deepEqual({ ...(database.prepare('SELECT redeemed_by, redeemed_method FROM coupons WHERE redemption_code = ?').get(textCoupon.redemptionCode) as { redeemed_by: number | null; redeemed_method: string }) }, { redeemed_by: null, redeemed_method: 'text' });
 
   const offer = database.prepare('SELECT id, partner_id FROM offers WHERE door = 2').get() as { id: number; partner_id: number };
   const first = await request(`/api/offers/${offer.id}/claim`, guestId, { method: 'POST' });
