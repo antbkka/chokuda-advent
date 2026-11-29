@@ -7,6 +7,7 @@ import './PartnerApp.css';
 
 type Partner = { id: number; cityId: string; name: string; role: 'partner' | 'organizer'; isSuperadmin?: boolean };
 type OfferRow = { id: number; door: number; title: string; description: string; terms: string; image_url: string | null; opens_at: string; expires_at: string | null; max_claims: number | null; partner_id: number | null; active: number; issued: number; redeemed: number | null };
+type RedemptionRow = { code: string | null; offer_title: string; partner_name: string | null; redeemed_at: string; method: 'qr' | 'text' };
 type PartnerOption = { id: number; name: string };
 type PartnerProfile = { description: string; logo_url: string | null; address: string; phone: string; website_url: string | null; social_url: string | null; booking_url: string | null };
 type StaffRow = { id: number; name: string; telegram_id: string | null; role: 'partner' | 'organizer'; isSuperadmin: boolean };
@@ -17,7 +18,7 @@ export default function PartnerApp({ cityId }: { cityId: string }) {
   const [authChecked, setAuthChecked] = useState(false);
   const [username, setUsername] = useState(''); const [password, setPassword] = useState('');
   const [code, setCode] = useState(''); const [inspection, setInspection] = useState<Inspection | null>(null);
-  const [offers, setOffers] = useState<OfferRow[]>([]); const [partnerOptions, setPartnerOptions] = useState<PartnerOption[]>([]); const [staff, setStaff] = useState<StaffRow[]>([]); const [error, setError] = useState(''); const [message, setMessage] = useState('');
+  const [offers, setOffers] = useState<OfferRow[]>([]); const [redemptions, setRedemptions] = useState<RedemptionRow[]>([]); const [partnerOptions, setPartnerOptions] = useState<PartnerOption[]>([]); const [staff, setStaff] = useState<StaffRow[]>([]); const [error, setError] = useState(''); const [message, setMessage] = useState('');
   const [scanning, setScanning] = useState(false);
   const [profile, setProfile] = useState<PartnerProfile>({ description: '', logo_url: null, address: '', phone: '', website_url: null, social_url: null, booking_url: null });
   const [profileSaved, setProfileSaved] = useState(false);
@@ -39,6 +40,7 @@ export default function PartnerApp({ cityId }: { cityId: string }) {
   useEffect(() => {
     if (!partner) return;
     authFetch<OfferRow[]>('/api/partner/offers').then(setOffers).catch((cause: Error) => setError(cause.message));
+    authFetch<RedemptionRow[]>('/api/partner/redemptions').then(setRedemptions).catch((cause: Error) => setError(cause.message));
     if (partner.role === 'partner') authFetch<PartnerProfile>('/api/partner/profile').then(setProfile).catch((cause: Error) => setError(cause.message));
     if (partner.role === 'organizer') {
       authFetch<PartnerOption[]>('/api/partner/partners').then(setPartnerOptions).catch((cause: Error) => setError(cause.message));
@@ -72,7 +74,7 @@ export default function PartnerApp({ cityId }: { cityId: string }) {
   };
   const inspect = (event: FormEvent) => { event.preventDefault(); void inspectCode(code); };
   const redeem = async () => {
-    try { await authFetch('/api/partner/coupons/redeem', { method: 'POST', body: JSON.stringify({ code }) }); setMessage('Подарок отмечен как выданный.'); setInspection(null); setCode(''); }
+    try { await authFetch('/api/partner/coupons/redeem', { method: 'POST', body: JSON.stringify({ code }) }); setMessage('Погашение успешно зарегистрировано.'); setInspection(null); setCode(''); const [nextOffers, nextRedemptions] = await Promise.all([authFetch<OfferRow[]>('/api/partner/offers'), authFetch<RedemptionRow[]>('/api/partner/redemptions')]); setOffers(nextOffers); setRedemptions(nextRedemptions); }
     catch (cause) { setError((cause as Error).message); }
   };
 
@@ -94,6 +96,9 @@ export default function PartnerApp({ cityId }: { cityId: string }) {
       <form className="code-form" onSubmit={inspect}><label htmlFor="coupon-code">Код купона</label><div><input id="coupon-code" value={code} onChange={(event) => setCode(event.target.value)} placeholder="Вставьте код из QR" /><button>Проверить</button></div></form>
       {error && <div className="inline-alert" role="alert">{error}</div>}{message && <div className="inline-note" role="status">{message}</div>}
       {inspection && <div className={`inspection ${inspection.valid ? 'inspection--valid' : 'inspection--used'}`}><strong>{inspection.valid ? 'Код действителен' : inspection.status === 'expired' ? 'Срок действия закончился' : 'Код уже использован'}</strong><span>{inspection.offer?.title}</span>{inspection.offer?.partner && <small>{inspection.offer.partner}</small>}{inspection.offer?.terms && <p>{inspection.offer.terms}</p>}{inspection.valid && <button className="dialog-action" onClick={redeem}>Подтвердить выдачу</button>}</div>}
+    </section>
+    <section className="partner-panel redemption-history"><div className="panel-title-row"><div><span className="section-kicker">УЧЁТ ПОСЕЩЕНИЙ</span><h2>История погашений</h2></div><span className="panel-count">{redemptions.length} записей</span></div>
+      {redemptions.length ? <div className="redemption-history-list">{redemptions.map((item, index) => <article className="redemption-history-row" key={`${item.code ?? 'coupon'}-${item.redeemed_at}-${index}`}><div><strong>{item.offer_title}</strong><small>{item.partner_name ?? 'Партнёр'} · {item.code ?? 'Купон'}</small></div><div className="redemption-history-meta"><strong>{new Date(item.redeemed_at.replace(' ', 'T') + (item.redeemed_at.endsWith('Z') ? '' : 'Z')).toLocaleString('ru-RU')}</strong><small>{item.method === 'qr' ? 'QR-код' : 'Ручной ввод'}</small></div></article>)}</div> : <p className="redemption-history-empty">Пока нет погашенных купонов. После первого использования здесь появятся дата, время и предложение.</p>}
     </section>
     {partner.role === 'organizer' ? <OrganizerPanel offers={offers} partners={partnerOptions} staff={staff} authFetch={authFetch} onReload={() => authFetch<OfferRow[]>('/api/partner/offers').then(setOffers).catch((cause) => setError(cause.message))} onPartnersReload={() => authFetch<PartnerOption[]>('/api/partner/partners').then(setPartnerOptions).catch((cause) => setError(cause.message))} onStaffReload={() => authFetch<StaffRow[]>('/api/partner/staff').then(setStaff).catch((cause) => setError(cause.message))} /> : <>
       <section className="partner-panel partner-profile-editor"><div className="panel-title-row"><div><span className="section-kicker">КАРТОЧКА В КАЛЕНДАРЕ</span><h2>Профиль бренда</h2></div></div><p>Эти данные будут видны участникам в карточках ваших предложений.</p><form onSubmit={(event) => void saveProfile(event)}>
