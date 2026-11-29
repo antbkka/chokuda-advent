@@ -255,6 +255,7 @@ async function couponScenario() {
   assert.equal((await textInspect.json() as { valid: boolean }).valid, true);
   const textRedeem = await request('/api/partner/coupons/redeem', partnerId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: textCoupon.redemptionCode?.toLowerCase() }) });
   assert.equal(textRedeem.status, 200);
+  assert.deepEqual(database.prepare('SELECT redeemed_by, redeemed_method FROM coupons WHERE redemption_code = ?').get(textCoupon.redemptionCode), { redeemed_by: null, redeemed_method: 'text' });
 
   const offer = database.prepare('SELECT id, partner_id FROM offers WHERE door = 2').get() as { id: number; partner_id: number };
   const first = await request(`/api/offers/${offer.id}/claim`, guestId, { method: 'POST' });
@@ -414,6 +415,12 @@ async function crossCityIsolationScenario() {
   assert.equal((await allowedAdminInvite.json() as { role: string }).role, 'organizer');
   const krasPartner = database.prepare('SELECT id FROM partners WHERE telegram_id = ? AND city_id = ?').get(String(krasPartnerId), 'krasnodar') as { id: number };
   const krasOffer = database.prepare("INSERT INTO offers(city_id, door, title, description, opens_at, partner_id) VALUES ('krasnodar', 1, 'Krasnodar offer', 'Krasnodar only', '2020-12-01T00:00:00.000Z', ?) RETURNING id").get(krasPartner.id) as { id: number };
+  database.prepare('UPDATE partners SET short_code = ? WHERE id = ?').run('KRD-CAFE', krasPartner.id);
+  const krasClaim = await cityRequest('krasnodar', `/api/offers/${krasOffer.id}/claim`, krasUserId, { method: 'POST' });
+  assert.equal(krasClaim.status, 201);
+  const krasClaimBody = await krasClaim.json() as { redemptionCode: string; qr: string };
+  assert.match(krasClaimBody.redemptionCode, /^KRD-KRD-CAFE-[A-HJ-NP-Z2-9]{5}$/);
+  assert.match(krasClaimBody.qr, /^data:image\\/png;base64,/);
   database.prepare("INSERT INTO coupons(public_id, secret_hash, offer_id, user_id) VALUES ('kras-coupon', 'kras-secret', ?, (SELECT id FROM users WHERE telegram_id = ?))").run(krasOffer.id, `krasnodar:${krasUserId}`);
   const rostovOffer = database.prepare("SELECT id FROM offers WHERE city_id = 'rostov' AND door = 2").get() as { id: number };
   const krasCoupon = 'kras-coupon';
