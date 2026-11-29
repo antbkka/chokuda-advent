@@ -420,7 +420,7 @@ async function crossCityIsolationScenario() {
   assert.equal(krasClaim.status, 201);
   const krasClaimBody = await krasClaim.json() as { redemptionCode: string; qr: string };
   assert.match(krasClaimBody.redemptionCode, /^KRD-LARISA-BAR-[A-HJ-NP-Z2-9]{5}$/);
-  assert.match(krasClaimBody.qr, /^data:image\\/png;base64,/);
+  assert.match(krasClaimBody.qr, /^data:image\/png;base64,/);
   database.prepare("INSERT INTO coupons(public_id, secret_hash, offer_id, user_id) VALUES ('kras-coupon', 'kras-secret', ?, (SELECT id FROM users WHERE telegram_id = ?))").run(krasOffer.id, `krasnodar:${krasUserId}`);
   const rostovOffer = database.prepare("SELECT id FROM offers WHERE city_id = 'rostov' AND door = 2").get() as { id: number };
   const krasCoupon = 'kras-coupon';
