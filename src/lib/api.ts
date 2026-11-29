@@ -10,7 +10,7 @@ export type CalendarOffer = {
 };
 export type CalendarPayload = { city: { id: CityId; name: string }; doors: number; offers: CalendarOffer[]; holidayTasks?: { id: number; door: number; type: 'wish' | 'photo'; title: string; description: string; max_photos: number }[] };
 export type HolidayMe = { photos: { id: number; task_id: number; telegram_file_id: string; width: number; height: number; caption: string | null; created_at: string; door: number; title: string }[]; wishes: { id: number; message: string; status: string; delivery_status: string; created_at: string; delivered_at: string | null }[]; wishesEnabled: boolean };
-export type StaffMember = { id: number; name: string; telegram_id: string | null; role: 'partner' | 'organizer'; isSuperadmin: boolean };
+export type StaffMember = { id: number; name: string; telegram_id: string | null; role: 'partner' | 'organizer'; isSuperadmin: boolean; short_code?: string | null };
 export type PartnerOption = { id: number; name: string };
 export type UserSession = { authenticated: boolean; kind?: 'user' | 'partner'; cityId?: string; access?: { calendar: boolean; partner: boolean; organizer: boolean; superadmin: boolean }; user?: { id: number; name: string; photoUrl?: string | null }; partner?: { id: number; cityId: CityId; name: string; role: 'partner' | 'organizer'; isSuperadmin?: boolean; photoUrl?: string | null } };
 
