@@ -25,6 +25,7 @@ services:
       API_HOST: 0.0.0.0
       API_PORT: 3001
       LOAD_DIAGNOSTICS: "1"
+      DISABLE_COLLAGE_SCHEDULER: "1"
       DATABASE_PATH: /app/data/advent.sqlite
       PHOTO_STORAGE_PATH: /app/data/photos
       UPLOADS_PATH: /app/data/uploads
@@ -91,6 +92,40 @@ services:
       start_period: 20s
       retries: 3
     stop_grace_period: 20s
+
+  chokuda-collage-worker:
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    image: chokuda:local
+    container_name: chokuda-collage-worker
+    restart: unless-stopped
+    init: true
+    cpus: 0.75
+    mem_limit: 1g
+    pids_limit: 256
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      RUN_DB_MIGRATIONS: "0"
+      DISABLE_TELEGRAM_BOTS: "1"
+      DISABLE_NOTIFICATION_SCHEDULER: "1"
+      DISABLE_WISH_SCHEDULER: "1"
+      DISABLE_COLLAGE_SCHEDULER: "0"
+      DATABASE_PATH: /app/data/advent.sqlite
+      PHOTO_STORAGE_PATH: /app/data/photos
+      UPLOADS_PATH: /app/data/uploads
+      EXPORTS_PATH: /app/data/exports
+    command: ["node", "dist-server/collage-worker.js"]
+    volumes:
+      - chokuda_data:/app/data
+    depends_on:
+      chokuda:
+        condition: service_healthy
+    stop_grace_period: 30s
 
   nginx:
     logging:
