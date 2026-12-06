@@ -1452,7 +1452,7 @@ const host = process.env.API_HOST ?? '127.0.0.1';
 export const server = app.listen(port, host, () => {
   console.info(`Advent API listening on http://${host}:${port}`);
   if (process.env.NODE_ENV !== 'test') {
-    startCollageScheduler();
+    if (process.env.DISABLE_COLLAGE_SCHEDULER !== '1') startCollageScheduler();
     startNotificationScheduler();
     startWishDeliveryScheduler();
     startStorageReportScheduler();
