@@ -270,11 +270,17 @@ function cityLocalDate(cityId: string, now: Date) {
   return Object.fromEntries(parts.filter((part) => part.type !== 'literal').map((part) => [part.type, Number(part.value)])) as Record<string, number>;
 }
 
+export function getCollageReleaseAt(cityId: string) {
+  const setting = db.prepare('SELECT release_at FROM collage_release_settings WHERE city_id = ?').get(cityId) as { release_at: string } | undefined;
+  const configured = cityId === 'rostov'
+    ? process.env.COLLAGE_RELEASE_AT_ROSTOV ?? '2027-01-06T12:00:00+03:00'
+    : process.env.COLLAGE_RELEASE_AT_KRASNODAR ?? '2026-12-31T12:00:00+03:00';
+  const releaseAt = setting?.release_at ?? configured;
+  return Number.isFinite(Date.parse(releaseAt)) ? new Date(releaseAt) : new Date('2026-12-31T12:00:00+03:00');
+}
+
 export function isCollageOpen(cityId: string, now = new Date()) {
-  const local = cityLocalDate(cityId, now);
-  const hour = Math.max(0, Math.min(23, Number(process.env.COLLAGE_LAUNCH_HOUR ?? 12)));
-  const minute = Math.max(0, Math.min(59, Number(process.env.COLLAGE_LAUNCH_MINUTE ?? 0)));
-  return local.month === 12 && local.day === 31 && (local.hour > hour || (local.hour === hour && local.minute >= minute));
+  return now.getTime() >= getCollageReleaseAt(cityId).getTime();
 }
 
 type GeneratedCollage = { userId: number; collageId: number };
