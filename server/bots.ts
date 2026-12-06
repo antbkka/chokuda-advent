@@ -255,6 +255,8 @@ export async function deliverPendingNotifications() {
 
 const collageIntervalMs = Math.max(60_000, Number(process.env.COLLAGE_SCHEDULER_INTERVAL_MS ?? 300_000));
 const collageMaxAttempts = Math.max(1, Number(process.env.COLLAGE_MAX_DELIVERY_ATTEMPTS ?? 5));
+const collageSendIntervalMs = Math.max(34, Number(process.env.COLLAGE_SEND_INTERVAL_MS ?? 50));
+const waitForNextCollageSend = () => new Promise((resolve) => setTimeout(resolve, collageSendIntervalMs));
 let collageTimer: NodeJS.Timeout | undefined;
 let collageRunning = false;
 const collageTimezones: Record<string, string> = {
@@ -453,6 +455,7 @@ export async function generateCollagesForCity(cityId: string, now = new Date()) 
         } catch {
           failed++;
         }
+        await waitForNextCollageSend();
       }
     }
     return { skipped: false, generated: result.generated, total: result.collages.length, sent, failed, deliveryDeferred, errors: result.errors };
@@ -491,6 +494,7 @@ export async function generateAndDeliverCollages(now = new Date()) {
             reason: error instanceof Error ? error.message.slice(0, 300) : 'Unknown delivery error',
           });
         }
+        await waitForNextCollageSend();
       }
     }
   } finally {
