@@ -59,8 +59,8 @@ const krasnodarTask = task('krasnodar', 31);
 photo('rostov', rostov.id, rostovTask, 'one');
 photo('krasnodar', krasnodar.id, krasnodarTask, 'two');
 
-db.prepare('INSERT OR REPLACE INTO collage_release_settings(city_id, release_at) VALUES (?, ?)').run('rostov', '2025-12-31T12:00:00.000Z');
-db.prepare('INSERT OR REPLACE INTO collage_release_settings(city_id, release_at) VALUES (?, ?)').run('krasnodar', '2025-12-31T12:00:00.000Z');
+db.prepare('INSERT OR REPLACE INTO collage_release_settings(city_id, release_at) VALUES (?, ?)').run('rostov', '2025-12-31T09:00:00.000Z');
+db.prepare('INSERT OR REPLACE INTO collage_release_settings(city_id, release_at) VALUES (?, ?)').run('krasnodar', '2025-12-31T09:00:00.000Z');
 
 registerDeliveryBot('rostov', bot('rostov'));
 registerDeliveryBot('krasnodar', bot('krasnodar'));
@@ -128,7 +128,7 @@ test('city-specific collage release dates are read from persistent settings', ()
   db.prepare('UPDATE collage_release_settings SET release_at = ? WHERE city_id = ?').run('2027-01-06T12:00:00.000Z', 'rostov');
   assert.equal(isCollageOpen('rostov', new Date('2027-01-06T11:59:00Z')), false);
   assert.equal(isCollageOpen('rostov', new Date('2027-01-06T12:00:00Z')), true);
-  db.prepare('UPDATE collage_release_settings SET release_at = ? WHERE city_id = ?').run('2025-12-31T12:00:00.000Z', 'rostov');
+  db.prepare('UPDATE collage_release_settings SET release_at = ? WHERE city_id = ?').run('2025-12-31T09:00:00.000Z', 'rostov');
 });
 
 test('date gate blocks before launch and opens after launch', () => {
