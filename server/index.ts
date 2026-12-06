@@ -1282,7 +1282,7 @@ app.get('/api/partner/holiday/collages/settings', requirePartner, requireOrganiz
   const setting = db.prepare('SELECT release_at, updated_at FROM collage_release_settings WHERE city_id = ?').get(cityId) as { release_at: string; updated_at: string } | undefined;
   const releaseAt = setting?.release_at ?? (cityId === 'rostov'
     ? process.env.COLLAGE_RELEASE_AT_ROSTOV ?? '2027-01-06T12:00:00+03:00'
-    : process.env.COLLAGE_RELEASE_AT_KRASnodAR ?? process.env.COLLAGE_RELEASE_AT_KRASNODAR ?? '2026-12-31T12:00:00+03:00');
+    : process.env.COLLAGE_RELEASE_AT_KRASNODAR ?? '2026-12-31T12:00:00+03:00');
   res.json({ cityId, releaseAt, updatedAt: setting?.updated_at ?? null, released: Date.now() >= Date.parse(releaseAt) });
 });
 
