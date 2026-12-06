@@ -382,9 +382,13 @@ export function hashSessionToken(token: string) {
 }
 
 export function ensureUser(telegramId: string, firstName: string) {
-  return db.prepare(`INSERT INTO users(telegram_id, first_name) VALUES (?, ?)
+  const changed = db.prepare(`INSERT INTO users(telegram_id, first_name) VALUES (?, ?)
     ON CONFLICT(telegram_id) DO UPDATE SET first_name = excluded.first_name
-    RETURNING id, telegram_id, first_name`).get(telegramId, firstName) as { id: number; telegram_id: string; first_name: string };
+      WHERE users.first_name <> excluded.first_name
+    RETURNING id, telegram_id, first_name`).get(telegramId, firstName) as { id: number; telegram_id: string; first_name: string } | undefined;
+  if (changed) return changed;
+  return db.prepare('SELECT id, telegram_id, first_name FROM users WHERE telegram_id = ?')
+    .get(telegramId) as { id: number; telegram_id: string; first_name: string };
 }
 
 export function createSession(principalType: 'user' | 'partner', principalId: number, cityId: string) {
