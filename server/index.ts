@@ -171,6 +171,12 @@ if (!process.env.BOT_TOKEN_ROSTOV) console.warn('Telegram authentication is unav
 if (!process.env.BOT_TOKEN_KRASNODAR) console.warn('Telegram authentication is unavailable for Krasnodar: BOT_TOKEN_KRASNODAR is not configured.');
 
 type City = { id: string; name: string };
+
+const calendarDoorLimits: Record<string, number> = {
+  rostov: Math.max(1, Math.min(31, Number(process.env.CALENDAR_DOORS_ROSTOV ?? 25))),
+  krasnodar: Math.max(1, Math.min(31, Number(process.env.CALENDAR_DOORS_KRASNODAR ?? 31))),
+};
+function calendarDoorLimit(cityId: string) { return calendarDoorLimits[cityId] ?? 24; }
 type Partner = { id: number; city_id: string; name: string; username: string; role: string; telegram_id?: string | null; is_superadmin?: number; active?: number; short_code?: string | null; status?: string };
 type Offer = { id: number; city_id: string; door: number; title: string; description: string; terms: string; image_url: string | null; partner_id: number | null; opens_at: string; expires_at: string | null; max_claims: number | null; active: number; box_type?: string; animation_type?: string; redemption_format?: 'qr' | 'text'; redemption_code?: string | null };
 type Session = { principal_type: 'user' | 'partner'; principal_id: number; city_id: string; expires_at: string };
@@ -209,7 +215,7 @@ const calendarOffersStatement = db.prepare(`
 const calendarHolidayTasksStatement = db.prepare(`
   SELECT id, door, type, title, description, max_photos
   FROM advent_tasks
-  WHERE city_id = ? AND active = 1 AND door <= 24
+  WHERE city_id = ? AND active = 1
     AND datetime(opens_at) <= datetime('now')
     AND (closes_at IS NULL OR datetime(closes_at) >= datetime('now'))
   ORDER BY door
@@ -510,9 +516,9 @@ app.get('/api/calendar/:cityId',
 
     const payload = {
       city,
-      doors: Math.min(24, Number(process.env.CALENDAR_DOORS ?? 24)),
+      doors: calendarDoorLimit(city.id),
       holidayTasks,
-      offers: offers.filter((offer) => offer.door <= 24).map((offer) => ({
+      offers: offers.filter((offer) => offer.door <= calendarDoorLimit(city.id)).map((offer) => ({
         ...offer,
         holidayTask: offer.holiday_task_id ? {
           id: offer.holiday_task_id,
@@ -732,7 +738,7 @@ app.post('/api/partner/offers/reorder', requirePartner, requireOrganizer, (req, 
   const organizer = res.locals.partner as Partner;
   if (organizer.role !== 'organizer') return res.status(403).json({ error: 'Только организатор может менять порядок дней.' });
   const items = req.body?.items as { id: number; door: number }[] | undefined;
-  if (!Array.isArray(items) || items.length > 24 || items.some((item) => !Number.isInteger(item.id) || !Number.isInteger(item.door) || item.door < 1 || item.door > 24) || new Set(items.map((item) => item.door)).size !== items.length || new Set(items.map((item) => item.id)).size !== items.length)
+  if (!Array.isArray(items) || items.length > calendarDoorLimit(organizer.city_id) || items.some((item) => !Number.isInteger(item.id) || !Number.isInteger(item.door) || item.door < 1 || item.door > calendarDoorLimit(organizer.city_id)) || new Set(items.map((item) => item.door)).size !== items.length || new Set(items.map((item) => item.id)).size !== items.length)
     return res.status(400).json({ error: 'Порядок дней задан некорректно.' });
   const currentIds = db.prepare('SELECT id FROM offers WHERE city_id = ?').all(organizer.city_id) as { id: number }[];
   if (currentIds.length !== items.length || currentIds.some((row) => !items.some((item) => item.id === row.id))) return res.status(400).json({ error: 'Передан неполный список предложений.' });
@@ -813,7 +819,7 @@ app.post('/api/partner/offers', requirePartner, requireOrganizer, (req, res) => 
     door?: number; title?: string; description?: string; terms?: string; opensAt?: string;
     expiresAt?: string | null; imageUrl?: string | null; partnerId?: number | null; maxClaims?: number | null; promoCode?: string | null; active?: boolean; boxType?: string; animationType?: string; redemptionFormat?: string; actionUrl?: string | null; actionLabel?: string;
   };
-  if (!Number.isInteger(door) || Number(door) < 1 || Number(door) > Math.min(24, Number(process.env.CALENDAR_DOORS ?? 24)) || !title?.trim() || !description?.trim() || !opensAt || Number.isNaN(Date.parse(opensAt)))
+  if (!Number.isInteger(door) || Number(door) < 1 || Number(door) > calendarDoorLimit(partner.city_id) || !title?.trim() || !description?.trim() || !opensAt || Number.isNaN(Date.parse(opensAt)))
     return res.status(400).json({ error: 'Укажите номер окошка, название, описание и корректную дату открытия.' });
   if (!partnerId || !db.prepare("SELECT id FROM partners WHERE id = ? AND city_id = ? AND role = 'partner'").get(partnerId, partner.city_id))
     return res.status(400).json({ error: 'Партнёр должен относиться к этому городу.' });
@@ -837,7 +843,7 @@ app.patch('/api/partner/offers/:offerId', requirePartner, requireOrganizer, (req
   if ('partnerId' in req.body && req.body.partnerId !== null && !db.prepare("SELECT id FROM partners WHERE id = ? AND city_id = ? AND role = 'partner'").get(Number(req.body.partnerId), partner.city_id))
     return res.status(400).json({ error: 'Партнёр должен относиться к этому городу.' });
   if ('opensAt' in req.body && Number.isNaN(Date.parse(req.body.opensAt))) return res.status(400).json({ error: 'Проверьте дату открытия.' });
-  if ('door' in req.body && (!Number.isInteger(req.body.door) || req.body.door < 1 || req.body.door > 24)) return res.status(400).json({ error: 'Номер дня должен быть от 1 до 24.' });
+  if ('door' in req.body && (!Number.isInteger(req.body.door) || req.body.door < 1 || req.body.door > calendarDoorLimit(organizer.city_id))) return res.status(400).json({ error: `Номер дня должен быть от 1 до ${calendarDoorLimit(organizer.city_id)}.` });
   if ('door' in req.body && db.prepare('SELECT id FROM offers WHERE city_id = ? AND door = ? AND id <> ?').get(partner.city_id, req.body.door, offer.id)) return res.status(409).json({ error: 'Этот день уже занят. Перетащите дни в нужном порядке.' });
   if ('boxType' in req.body && !isBoxType(req.body.boxType)) return res.status(400).json({ error: 'Выберите доступный дизайн коробки.' });
   if ('animationType' in req.body && !isOpeningAnimation(req.body.animationType)) return res.status(400).json({ error: 'Выберите доступный тип анимации.' });
@@ -1007,7 +1013,7 @@ app.get('/api/holiday/collage', requireUser, (req, res) => {
 
 app.get('/api/holiday/collages/:id/file', requireUser, asyncHandler(async (req, res) => {
   const cityId = req.header('x-advent-city') as string;
-  if (!isCollageOpen(cityId)) return res.status(404).json({ error: 'Коллаж откроется 31 декабря.' });
+  if (!isCollageOpen(cityId)) return res.status(404).json({ error: 'Коллаж пока недоступен.' });
   const collage = db.prepare("SELECT storage_path, user_id FROM collages WHERE id = ? AND city_id = ? AND status = 'ready' AND storage_path LIKE '%.pdf'").get(Number(req.params.id), cityId) as { storage_path: string; user_id: number } | undefined;
   if (!collage || collage.user_id !== res.locals.user.id) return res.status(404).json({ error: 'Коллаж не найден.' });
   res.sendFile(safePhotoPath(collage.storage_path));
@@ -1213,7 +1219,7 @@ app.post('/api/partner/holiday/collages/generate', requirePartner, requireOrgani
       ...result,
       cityId: partner.city_id,
       message: result.deliveryDeferred
-        ? `К генерации готово участников: ${result.total}. PDF будут сформированы и отправлены 31 декабря в 12:00.`
+        ? `К генерации готово участников: ${result.total}. Отправка запланирована на ${new Date((db.prepare('SELECT release_at FROM collage_release_settings WHERE city_id = ?').get(partner.city_id) as { release_at: string } | undefined)?.release_at ?? (partner.city_id === 'rostov' ? '2027-01-06T12:00:00+03:00' : '2026-12-31T12:00:00+03:00')).toLocaleString('ru-RU')}.`
         : `Подготовлено коллажей: ${result.total}; отправлено: ${result.sent}; ошибок доставки: ${result.failed}.`,
     });
   } catch (error) {
@@ -1271,6 +1277,29 @@ app.get('/api/collage-download/:cityId/:id/:purpose/:token', (req, res) => {
   else sendCollageDownload(res, collage.storage_path, collageId);
 });
 
+app.get('/api/partner/holiday/collages/settings', requirePartner, requireOrganizer, (req, res) => {
+  const cityId = (res.locals.partner as Partner).city_id;
+  const setting = db.prepare('SELECT release_at, updated_at FROM collage_release_settings WHERE city_id = ?').get(cityId) as { release_at: string; updated_at: string } | undefined;
+  const releaseAt = setting?.release_at ?? (cityId === 'rostov'
+    ? process.env.COLLAGE_RELEASE_AT_ROSTOV ?? '2027-01-06T12:00:00+03:00'
+    : process.env.COLLAGE_RELEASE_AT_KRASnodAR ?? process.env.COLLAGE_RELEASE_AT_KRASNODAR ?? '2026-12-31T12:00:00+03:00');
+  res.json({ cityId, releaseAt, updatedAt: setting?.updated_at ?? null, released: Date.now() >= Date.parse(releaseAt) });
+});
+
+app.put('/api/partner/holiday/collages/settings', requirePartner, requireOrganizer, (req, res) => {
+  const cityId = (res.locals.partner as Partner).city_id;
+  const raw = String(req.body?.releaseAt ?? '');
+  const timestamp = Date.parse(raw);
+  if (!raw || !Number.isFinite(timestamp) || timestamp < Date.now() - 60_000) {
+    return res.status(400).json({ error: 'Укажите дату и время отправки в будущем.' });
+  }
+  const releaseAt = new Date(timestamp).toISOString();
+  db.prepare(`INSERT INTO collage_release_settings(city_id, release_at, updated_at)
+    VALUES (?, ?, CURRENT_TIMESTAMP)
+    ON CONFLICT(city_id) DO UPDATE SET release_at = excluded.release_at, updated_at = CURRENT_TIMESTAMP`).run(cityId, releaseAt);
+  res.json({ cityId, releaseAt, released: false, saved: true });
+});
+
 app.get('/api/partner/holiday/collages', requirePartner, requireOrganizer, (req, res) => {
   const cityId = (res.locals.partner as Partner).city_id;
   res.json(db.prepare(`SELECT c.*, u.first_name AS user_name,
@@ -1281,7 +1310,7 @@ app.get('/api/partner/holiday/collages', requirePartner, requireOrganizer, (req,
 
 app.post('/api/partner/holiday/collages/:id/send', requirePartner, requireOrganizer, asyncHandler(async (req, res) => {
   const partner = res.locals.partner as Partner;
-  if (!isCollageOpen(partner.city_id)) return res.status(409).json({ error: 'Отправка коллажей участникам откроется 31 декабря.' });
+  if (!isCollageOpen(partner.city_id)) return res.status(409).json({ error: 'Отправка коллажей ещё не открылась по установленному расписанию.' });
   const collage = db.prepare("SELECT user_id FROM collages WHERE id = ? AND city_id = ? AND status = 'ready' AND storage_path LIKE '%.pdf'").get(Number(req.params.id), partner.city_id) as { user_id: number } | undefined;
   if (!collage) return res.status(404).json({ error: 'Коллаж не найден.' });
   try {
@@ -1369,7 +1398,7 @@ app.get('/api/partner/holiday/tasks', requirePartner, requireOrganizer, (req, re
 app.post('/api/partner/holiday/tasks', requirePartner, requireOrganizer, (req, res) => {
   const cityId = (res.locals.partner as Partner).city_id;
   const { door, type, title, description = '', opensAt, closesAt = null, maxPhotos = 1, active = true } = req.body ?? {};
-  if (!Number.isInteger(door) || door < 1 || door > 24 || !['wish', 'photo'].includes(type) || !String(title ?? '').trim() || !opensAt || Number.isNaN(Date.parse(opensAt))) return res.status(400).json({ error: 'Проверьте день, тип, название и дату задания.' });
+  if (!Number.isInteger(door) || door < 1 || door > calendarDoorLimit(cityId) || !['wish', 'photo'].includes(type) || !String(title ?? '').trim() || !opensAt || Number.isNaN(Date.parse(opensAt))) return res.status(400).json({ error: 'Проверьте день, тип, название и дату задания.' });
   try {
     const result = db.prepare('INSERT INTO advent_tasks(city_id, door, type, title, description, opens_at, closes_at, max_photos, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(cityId, door, type, String(title).trim(), String(description).trim(), opensAt, closesAt, Math.max(1, Math.min(10, Number(maxPhotos) || 1)), active ? 1 : 0);
     res.status(201).json({ id: result.lastInsertRowid });
@@ -1390,7 +1419,7 @@ app.patch('/api/partner/holiday/tasks/:id', requirePartner, requireOrganizer, (r
     if (hasSubmissions) return res.status(409).json({ error: 'Нельзя менять тип задания: по нему уже есть ответы участников.' });
   }
   const fields: Record<string, string> = { door: 'door', type: 'type', title: 'title', description: 'description', opensAt: 'opens_at', closesAt: 'closes_at', maxPhotos: 'max_photos', active: 'active' };
-  if ('door' in req.body && (!Number.isInteger(req.body.door) || req.body.door < 1 || req.body.door > 24)) return res.status(400).json({ error: 'День задания должен быть от 1 до 24.' });
+  if ('door' in req.body && (!Number.isInteger(req.body.door) || req.body.door < 1 || req.body.door > calendarDoorLimit(cityId))) return res.status(400).json({ error: `День задания должен быть от 1 до ${calendarDoorLimit(cityId)}.` });
   const updates: string[] = []; const values: SQLInputValue[] = [];
   for (const [key, column] of Object.entries(fields)) if (key in req.body) { if (key === 'type' && !['wish', 'photo'].includes(String(req.body[key]))) return res.status(400).json({ error: 'Недопустимый тип задания.' }); updates.push(`${column} = ?`); values.push(key === 'active' ? (req.body[key] ? 1 : 0) : (req.body[key] ?? null)); }
   if (!updates.length) return res.status(400).json({ error: 'Нет изменений.' });
