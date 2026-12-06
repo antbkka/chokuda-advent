@@ -738,7 +738,7 @@ app.post('/api/partner/offers/reorder', requirePartner, requireOrganizer, (req, 
   const organizer = res.locals.partner as Partner;
   if (organizer.role !== 'organizer') return res.status(403).json({ error: 'Только организатор может менять порядок дней.' });
   const items = req.body?.items as { id: number; door: number }[] | undefined;
-  if (!Array.isArray(items) || items.length > calendarDoorLimit(organizer.city_id) || items.some((item) => !Number.isInteger(item.id) || !Number.isInteger(item.door) || item.door < 1 || item.door > calendarDoorLimit(organizer.city_id)) || new Set(items.map((item) => item.door)).size !== items.length || new Set(items.map((item) => item.id)).size !== items.length)
+  if (!Array.isArray(items) || items.length > calendarDoorLimit(partner.city_id) || items.some((item) => !Number.isInteger(item.id) || !Number.isInteger(item.door) || item.door < 1 || item.door > calendarDoorLimit(partner.city_id)) || new Set(items.map((item) => item.door)).size !== items.length || new Set(items.map((item) => item.id)).size !== items.length)
     return res.status(400).json({ error: 'Порядок дней задан некорректно.' });
   const currentIds = db.prepare('SELECT id FROM offers WHERE city_id = ?').all(organizer.city_id) as { id: number }[];
   if (currentIds.length !== items.length || currentIds.some((row) => !items.some((item) => item.id === row.id))) return res.status(400).json({ error: 'Передан неполный список предложений.' });
@@ -843,7 +843,7 @@ app.patch('/api/partner/offers/:offerId', requirePartner, requireOrganizer, (req
   if ('partnerId' in req.body && req.body.partnerId !== null && !db.prepare("SELECT id FROM partners WHERE id = ? AND city_id = ? AND role = 'partner'").get(Number(req.body.partnerId), partner.city_id))
     return res.status(400).json({ error: 'Партнёр должен относиться к этому городу.' });
   if ('opensAt' in req.body && Number.isNaN(Date.parse(req.body.opensAt))) return res.status(400).json({ error: 'Проверьте дату открытия.' });
-  if ('door' in req.body && (!Number.isInteger(req.body.door) || req.body.door < 1 || req.body.door > calendarDoorLimit(organizer.city_id))) return res.status(400).json({ error: `Номер дня должен быть от 1 до ${calendarDoorLimit(organizer.city_id)}.` });
+  if ('door' in req.body && (!Number.isInteger(req.body.door) || req.body.door < 1 || req.body.door > calendarDoorLimit(partner.city_id))) return res.status(400).json({ error: `Номер дня должен быть от 1 до ${calendarDoorLimit(partner.city_id)}.` });
   if ('door' in req.body && db.prepare('SELECT id FROM offers WHERE city_id = ? AND door = ? AND id <> ?').get(partner.city_id, req.body.door, offer.id)) return res.status(409).json({ error: 'Этот день уже занят. Перетащите дни в нужном порядке.' });
   if ('boxType' in req.body && !isBoxType(req.body.boxType)) return res.status(400).json({ error: 'Выберите доступный дизайн коробки.' });
   if ('animationType' in req.body && !isOpeningAnimation(req.body.animationType)) return res.status(400).json({ error: 'Выберите доступный тип анимации.' });
