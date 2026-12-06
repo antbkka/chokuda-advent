@@ -356,6 +356,12 @@ db.exec(`CREATE TABLE IF NOT EXISTS collage_delivery_log (
   status TEXT NOT NULL CHECK(status IN ('sent','failed')), error TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 ); CREATE INDEX IF NOT EXISTS collage_delivery_city ON collage_delivery_log(city_id, created_at);`);
 
+db.exec(`CREATE TABLE IF NOT EXISTS collage_release_settings (
+  city_id TEXT PRIMARY KEY REFERENCES cities(id) ON DELETE CASCADE,
+  release_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);`);
+
 const taskColumns = db.prepare('PRAGMA table_info(advent_tasks)').all() as { name: string }[];
 if (!taskColumns.some((column) => column.name === 'max_photos')) db.exec('ALTER TABLE advent_tasks ADD COLUMN max_photos INTEGER NOT NULL DEFAULT 1');
 
