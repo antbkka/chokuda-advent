@@ -388,3 +388,21 @@
     width: 100%;
   }
 }
+
+
+/* First-launch invitation: city palette is inherited from the active city theme. */
+.ui-dialog.welcome-dialog { width: min(520px, calc(100vw - 32px)); overflow: hidden; border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border-subtle)); background: var(--bg-elevated); }
+.welcome-dialog .ui-dialog__heading { margin-bottom: 12px; }
+.welcome-dialog .ui-dialog__title { color: var(--text-secondary); font-family: var(--font-heading); font-size: 11px; letter-spacing: .2em; text-transform: uppercase; }
+.welcome-dialog__card { position: relative; display: grid; justify-items: center; gap: 18px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border-subtle)); border-radius: 22px; background: linear-gradient(155deg, var(--bg-secondary), var(--accent-soft)); padding: clamp(24px, 6vw, 38px) clamp(18px, 5vw, 34px); text-align: center; }
+.welcome-dialog__card::before, .welcome-dialog__card::after { position: absolute; color: var(--accent); opacity: .7; pointer-events: none; }
+.welcome-dialog__card::before { content: '✦'; top: 17px; left: 20px; font-size: 17px; }
+.welcome-dialog__card::after { content: '✧'; top: 20px; right: 22px; font-size: 20px; }
+.welcome-dialog__spark { display: grid; width: 52px; height: 52px; place-items: center; border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border-subtle)); border-radius: 50%; background: var(--bg-elevated); color: var(--accent); box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 10%, transparent); }
+.welcome-dialog__eyebrow { color: var(--text-tertiary); font-size: 10px; font-weight: 750; letter-spacing: .28em; text-transform: uppercase; }
+.welcome-dialog__title { max-width: 390px; margin: 0; color: var(--text-primary); font-family: var(--font-heading); font-size: clamp(23px, 5vw, 32px); line-height: 1.25; letter-spacing: -.04em; }
+.welcome-dialog__title span { color: var(--accent); }
+.welcome-dialog__copy { max-width: 380px; margin: 0; color: var(--text-secondary); font-size: 14px; line-height: 1.7; }
+.welcome-dialog__button { width: min(100%, 310px); min-height: 54px; border-radius: 999px; font-size: 15px; }
+@media (max-width: 639px) { .ui-dialog.welcome-dialog { bottom: auto !important; top: 50% !important; left: 50% !important; right: auto !important; width: calc(100vw - 28px) !important; max-width: 480px !important; max-height: 90dvh; transform: translate(-50%, -50%); border-radius: 24px; padding: 18px; animation: dialog-in 220ms ease both; } }
+@media (prefers-reduced-motion: reduce) { .welcome-dialog__spark { box-shadow: none; } }
