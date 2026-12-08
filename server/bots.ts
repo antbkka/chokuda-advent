@@ -289,7 +289,7 @@ type CityCollageResult = { generated: number; collages: GeneratedCollage[]; erro
 
 function formatTaskDate(value: string) {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return `31 декабря ${new Date().getFullYear()} года`;
+  if (Number.isNaN(date.getTime())) return 'в выбранную дату';
   return new Intl.DateTimeFormat('ru-RU', {
     timeZone: 'Europe/Moscow', day: 'numeric', month: 'long', year: 'numeric'
   }).format(date).replace(/ г\.?$/, ' года');
