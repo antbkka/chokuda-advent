@@ -118,14 +118,15 @@ async function migrationAndStyleScenario() {
   assert.equal(initialAdmins.length, 2);
   assert.ok(initialAdmins.every((member) => member.isSuperadmin));
   assert.deepEqual(new Set(initialAdmins.map((member) => member.telegram_id)), new Set([String(adminId), String(rostovOrganizerId)]));
+  database.prepare('INSERT OR REPLACE INTO collage_release_settings(city_id, release_at) VALUES (?, ?)').run('rostov', '2027-01-06T12:00:00+03:00');
   const generateCollages = await request('/api/partner/holiday/collages/generate', adminId, { method: 'POST' });
   assert.equal(generateCollages.status, 200, 'organizer collage generation route must exist');
   const generateResult = await generateCollages.json() as { cityId: string; deliveryDeferred: boolean; message: string };
   assert.equal(generateResult.cityId, 'rostov');
-  assert.equal(generateResult.deliveryDeferred, true);
-  assert.match(generateResult.message, /31 декабря/);
+  assert.equal(generateResult.deliveryDeferred, true, 'collages wait until the explicitly configured release date');
+  assert.match(generateResult.message, /Автоматическая отправка запланирована на/);
 
-  // Admin preview is available before Dec 31, while the public participant route remains gated.
+  // Admin preview is available before the explicitly configured release date, while participant routes remain gated.
   database.prepare('INSERT OR IGNORE INTO users(telegram_id, first_name) VALUES(?, ?)').run(`rostov:${guestId}`, 'Preview guest');
   const previewUser = database.prepare('SELECT id FROM users WHERE telegram_id = ?').get(`rostov:${guestId}`) as { id: number };
   const previewRelativePath = `rostov/${previewUser.id}/collages/admin-preview.pdf`;
