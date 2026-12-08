@@ -57,3 +57,13 @@ test('offer editor configures QR or text redemption and partner short codes', ()
  assert.ok(server.includes('redeemed_by = NULL'));
  assert.ok(server.includes('c.redeemed_at AS redeemed_at'));
 });
+
+
+test('organizer can add calendar doors and clear collage delivery schedule', () => {
+ assert.ok(admin.includes('Добавить окошко'));
+ assert.ok(admin.includes("'/api/partner/calendar/settings'"));
+ assert.ok(admin.includes('doorCount: nextCount'));
+ assert.ok(admin.includes('автоматическая отправка отключена'));
+ assert.ok(server.includes("DELETE FROM collage_release_settings WHERE city_id = ?"));
+ assert.ok(server.includes("city_calendar_settings"));
+});
