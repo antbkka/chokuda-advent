@@ -124,6 +124,12 @@ test('isolated preview generates a PDF without sending or deleting source photos
   assert.deepEqual([...pages[0].subarray(-2)], [0xff, 0xd9]);
 });
 
+test('automatic collage delivery stays disabled when no date is selected', () => {
+  db.prepare('DELETE FROM collage_release_settings WHERE city_id = ?').run('rostov');
+  assert.equal(isCollageOpen('rostov', new Date('2027-01-10T12:00:00Z')), false);
+  db.prepare('INSERT INTO collage_release_settings(city_id, release_at) VALUES (?, ?)').run('rostov', '2025-12-31T09:00:00.000Z');
+});
+
 test('city-specific collage release dates are read from persistent settings', () => {
   db.prepare('UPDATE collage_release_settings SET release_at = ? WHERE city_id = ?').run('2027-01-06T12:00:00.000Z', 'rostov');
   assert.equal(isCollageOpen('rostov', new Date('2027-01-06T11:59:00Z')), false);
