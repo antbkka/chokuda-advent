@@ -21,6 +21,7 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
   const setOpenedDays = useUiStore((state) => state.setOpenedDays);
   const showToast = useToast();
   const [calendar, setCalendar] = useState<CalendarPayload | null>(null);
+  const [configuredDoorCount, setConfiguredDoorCount] = useState<number | null>(null);
   const [busy, setBusy] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [selected, setSelected] = useState<CalendarOffer | null>(null);
@@ -36,7 +37,7 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
   useEffect(() => {
     let alive = true;
     if (preview) {
-      setCalendar({ city: previewData?.city ?? { id: cityId, name: cityLabel(cityId, language) }, doors: cityId === 'rostov' ? 25 : 31, offers: previewData?.offers ?? [] });
+      setCalendar({ city: previewData?.city ?? { id: cityId, name: cityLabel(cityId, language) }, doors: cityId === 'rostov' ? 25 : 31, offers: previewData?.offers ?? [] }); setConfiguredDoorCount(cityId === 'rostov' ? 25 : 31);
       setUser({ id: 1, name: 'Алина Белова', role: 'user' });
       setOpenedDays((previewData?.offers ?? []).filter((offer) => offer.coupon).map((offer) => offer.door));
       setViewedDays(new Set((previewData?.offers ?? []).filter((offer) => offer.coupon).map((offer) => offer.door)));
@@ -52,7 +53,7 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
     const calendarRequest = isTelegramWebApp()
       ? api<CalendarPayload>(`/api/calendar/${cityId}`, cityId).then((data) => {
         if (!alive) return;
-        setCalendar(data);
+        setCalendar(data); setConfiguredDoorCount(data.doors);
         setOpenedDays(data.offers.filter((offer) => offer.coupon).map((offer) => offer.door));
         setViewedDays((current) => new Set([...current, ...data.offers.filter((offer) => offer.coupon).map((offer) => offer.door)]));
       }).catch((error: Error) => { if (alive) setLoadError(error.message); })
@@ -70,7 +71,7 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
   useEffect(() => () => { if (openTimer.current !== null) window.clearTimeout(openTimer.current); }, []);
 
   const offers = preview ? previewData?.offers ?? [] : calendar?.offers ?? [];
-  const doors = Math.min(31, calendar?.doors ?? (cityId === 'rostov' ? 25 : 31));
+  const doors = Math.min(31, configuredDoorCount ?? calendar?.doors ?? (cityId === 'rostov' ? 25 : 31));
   const offerByDoor = useMemo(() => new Map(offers.map((offer) => [offer.door, offer])), [offers]);
   const opened = Math.min(doors, Math.max(currentDay, offers.filter((offer) => offer.coupon).length));
   const cityName = cityLabel(cityId, language);
@@ -123,7 +124,7 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
 
     <section className="calendar-section" aria-label={t('calendar')}>
       <div className="section-heading"><div><span className="eyebrow">{cityName}</span><h2>{language === 'ru' ? 'Ваш календарь' : 'Your calendar'}</h2></div><Chip tone="neutral">{formattedMonth}</Chip></div>
-      {busy ? <div className="day-grid" aria-label={t('loading')}>{Array.from({ length: cityId === 'rostov' ? 25 : 31 }, (_, index) => <SkeletonLoader className="day-skeleton" key={index} />)}</div> : offers.length === 0 && !preview ? <EmptyState icon={<Snowflake />} title={t('emptyCalendar')} description={t('emptyCalendarHint')} /> : <div className="day-grid">
+      {busy ? <div className="day-grid" aria-label={t('loading')}>{Array.from({ length: configuredDoorCount ?? (cityId === 'rostov' ? 25 : 31) }, (_, index) => <SkeletonLoader className="day-skeleton" key={index} />)}</div> : offers.length === 0 && !preview ? <EmptyState icon={<Snowflake />} title={t('emptyCalendar')} description={t('emptyCalendarHint')} /> : <div className="day-grid">
         {Array.from({ length: doors }, (_, index) => {
           const day = index + 1; const offer = offerByDoor.get(day); const hasCoupon = Boolean(offer?.coupon); const canOpen = Boolean(offer && (offer.available || hasCoupon || offer.expired));
           const futureDate = new Date(campaign.getFullYear(), campaign.getMonth(), day);
