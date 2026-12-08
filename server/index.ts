@@ -172,11 +172,10 @@ if (!process.env.BOT_TOKEN_KRASNODAR) console.warn('Telegram authentication is u
 
 type City = { id: string; name: string };
 
-const calendarDoorLimits: Record<string, number> = {
-  rostov: Math.max(1, Math.min(31, Number(process.env.CALENDAR_DOORS_ROSTOV ?? 25))),
-  krasnodar: Math.max(1, Math.min(31, Number(process.env.CALENDAR_DOORS_KRASNODAR ?? 31))),
-};
-function calendarDoorLimit(cityId: string) { return calendarDoorLimits[cityId] ?? 24; }
+function calendarDoorLimit(cityId: string) {
+  const setting = db.prepare('SELECT door_count FROM city_calendar_settings WHERE city_id = ?').get(cityId) as { door_count: number } | undefined;
+  return Math.max(1, Math.min(31, Number(setting?.door_count ?? (cityId === 'krasnodar' ? 31 : 25))));
+}
 type Partner = { id: number; city_id: string; name: string; username: string; role: string; telegram_id?: string | null; is_superadmin?: number; active?: number; short_code?: string | null; status?: string };
 type Offer = { id: number; city_id: string; door: number; title: string; description: string; terms: string; image_url: string | null; partner_id: number | null; opens_at: string; expires_at: string | null; max_claims: number | null; active: number; box_type?: string; animation_type?: string; redemption_format?: 'qr' | 'text'; redemption_code?: string | null };
 type Session = { principal_type: 'user' | 'partner'; principal_id: number; city_id: string; expires_at: string };
@@ -698,6 +697,28 @@ app.patch('/api/partner/profile', requirePartner, (req, res) => {
   db.prepare(`UPDATE partners SET description = ?, logo_url = ?, address = ?, phone = ?, website_url = ?, social_url = ?, booking_url = ? WHERE id = ? AND city_id = ?`)
     .run(fields.description, fields.logo_url, fields.address, fields.phone, fields.website_url, fields.social_url, fields.booking_url, partner.id, partner.city_id);
   res.json({ saved: true });
+});
+
+app.get('/api/partner/calendar/settings', requirePartner, requireOrganizer, (req, res) => {
+  const cityId = (res.locals.partner as Partner).city_id;
+  res.json({ cityId, doorCount: calendarDoorLimit(cityId), maxDoors: 31 });
+});
+
+app.put('/api/partner/calendar/settings', requirePartner, requireOrganizer, (req, res) => {
+  const cityId = (res.locals.partner as Partner).city_id;
+  const doorCount = Number(req.body?.doorCount);
+  if (!Number.isInteger(doorCount) || doorCount < 1 || doorCount > 31) {
+    return res.status(400).json({ error: 'Количество окошек должно быть от 1 до 31.' });
+  }
+  const occupied = db.prepare(`SELECT MAX(door) AS max_door FROM (
+    SELECT door FROM offers WHERE city_id = ? UNION ALL SELECT door FROM advent_tasks WHERE city_id = ?
+  )`).get(cityId, cityId) as { max_door: number | null };
+  if ((occupied.max_door ?? 0) > doorCount) {
+    return res.status(409).json({ error: `Сначала перенесите или удалите задания после ${doorCount}-го окошка.` });
+  }
+  db.prepare(`INSERT INTO city_calendar_settings(city_id, door_count, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+    ON CONFLICT(city_id) DO UPDATE SET door_count = excluded.door_count, updated_at = CURRENT_TIMESTAMP`).run(cityId, doorCount);
+  res.json({ cityId, doorCount, maxDoors: 31, saved: true });
 });
 
 app.get('/api/partner/offers', requirePartner, (req, res) => {
@@ -1280,18 +1301,20 @@ app.get('/api/collage-download/:cityId/:id/:purpose/:token', (req, res) => {
 app.get('/api/partner/holiday/collages/settings', requirePartner, requireOrganizer, (req, res) => {
   const cityId = (res.locals.partner as Partner).city_id;
   const setting = db.prepare('SELECT release_at, updated_at FROM collage_release_settings WHERE city_id = ?').get(cityId) as { release_at: string; updated_at: string } | undefined;
-  const releaseAt = setting?.release_at ?? (cityId === 'rostov'
-    ? process.env.COLLAGE_RELEASE_AT_ROSTOV ?? '2027-01-06T12:00:00+03:00'
-    : process.env.COLLAGE_RELEASE_AT_KRASNODAR ?? '2026-12-31T12:00:00+03:00');
-  res.json({ cityId, releaseAt, updatedAt: setting?.updated_at ?? null, released: Date.now() >= Date.parse(releaseAt) });
+  const releaseAt = setting?.release_at ?? null;
+  res.json({ cityId, releaseAt, updatedAt: setting?.updated_at ?? null, released: Boolean(releaseAt && Date.now() >= Date.parse(releaseAt)) });
 });
 
 app.put('/api/partner/holiday/collages/settings', requirePartner, requireOrganizer, (req, res) => {
   const cityId = (res.locals.partner as Partner).city_id;
-  const raw = String(req.body?.releaseAt ?? '');
+  const raw = String(req.body?.releaseAt ?? '').trim();
+  if (!raw) {
+    db.prepare('DELETE FROM collage_release_settings WHERE city_id = ?').run(cityId);
+    return res.json({ cityId, releaseAt: null, released: false, saved: true, automaticDeliveryDisabled: true });
+  }
   const timestamp = Date.parse(raw);
-  if (!raw || !Number.isFinite(timestamp) || timestamp < Date.now() - 60_000) {
-    return res.status(400).json({ error: 'Укажите дату и время отправки в будущем.' });
+  if (!Number.isFinite(timestamp) || timestamp < Date.now() - 60_000) {
+    return res.status(400).json({ error: 'Укажите дату и время отправки в будущем или очистите поле, чтобы отключить автоотправку.' });
   }
   const releaseAt = new Date(timestamp).toISOString();
   db.prepare(`INSERT INTO collage_release_settings(city_id, release_at, updated_at)
