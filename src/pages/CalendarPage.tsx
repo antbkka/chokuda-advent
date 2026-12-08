@@ -73,7 +73,7 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
   const offers = preview ? previewData?.offers ?? [] : calendar?.offers ?? [];
   const doors = Math.min(31, configuredDoorCount ?? calendar?.doors ?? (cityId === 'rostov' ? 25 : 31));
   const offerByDoor = useMemo(() => new Map(offers.map((offer) => [offer.door, offer])), [offers]);
-  const opened = Math.min(doors, Math.max(currentDay, offers.filter((offer) => offer.coupon).length));
+  const opened = Math.min(doors, offers.filter((offer) => Boolean(offer.coupon)).length);
   const cityName = cityLabel(cityId, language);
   const locale = language === 'ru' ? ru : enUS;
   const formattedMonth = format(campaign, language === 'ru' ? 'LLLL yyyy' : 'LLLL yyyy', { locale });
