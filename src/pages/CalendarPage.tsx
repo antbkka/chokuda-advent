@@ -13,7 +13,7 @@ import { BottomSheet, Button, Card, Chip, EmptyState, ProgressBar, SkeletonLoade
 
 type CouponResponse = { id: string; qr: string | null; redemptionCode?: string | null; redemptionFormat?: 'qr' | 'text' };
 
-export default function CalendarPage({ cityId, preview = false, previewData }: { cityId: CityId; preview?: boolean; previewData?: { city: CalendarPayload['city']; offers: CalendarOffer[] } }) {
+export default function CalendarPage({ cityId, preview = false, previewData }: { cityId: CityId; preview?: boolean; previewData?: { city: CalendarPayload['city']; doors?: number; offers: CalendarOffer[] } }) {
   const location = useLocation();
   const t = useT();
   const language = useUiStore((state) => state.language);
