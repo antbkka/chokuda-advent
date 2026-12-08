@@ -66,4 +66,8 @@ test('organizer can add calendar doors and clear collage delivery schedule', () 
  assert.ok(admin.includes('автоматическая отправка отключена'));
  assert.ok(server.includes("DELETE FROM collage_release_settings WHERE city_id = ?"));
  assert.ok(server.includes("city_calendar_settings"));
+ const calendar = readFileSync(new URL('../src/pages/CalendarPage.tsx', import.meta.url), 'utf8');
+ assert.ok(calendar.includes('setConfiguredDoorCount(data.doors)'));
+ assert.ok(calendar.includes('configuredDoorCount ?? calendar?.doors'));
+ assert.ok(calendar.includes('previewData?.doors'));
 });
