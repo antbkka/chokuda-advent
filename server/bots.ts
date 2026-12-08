@@ -255,6 +255,8 @@ export async function deliverPendingNotifications() {
 
 const collageIntervalMs = Math.max(60_000, Number(process.env.COLLAGE_SCHEDULER_INTERVAL_MS ?? 300_000));
 const collageMaxAttempts = Math.max(1, Number(process.env.COLLAGE_MAX_DELIVERY_ATTEMPTS ?? 5));
+const collageSendIntervalMs = Math.max(34, Number(process.env.COLLAGE_SEND_INTERVAL_MS ?? 50));
+const waitForNextCollageSend = () => new Promise((resolve) => setTimeout(resolve, collageSendIntervalMs));
 let collageTimer: NodeJS.Timeout | undefined;
 let collageRunning = false;
 const collageTimezones: Record<string, string> = {
@@ -270,11 +272,16 @@ function cityLocalDate(cityId: string, now: Date) {
   return Object.fromEntries(parts.filter((part) => part.type !== 'literal').map((part) => [part.type, Number(part.value)])) as Record<string, number>;
 }
 
+export function getCollageReleaseAt(cityId: string): Date | null {
+  const setting = db.prepare('SELECT release_at FROM collage_release_settings WHERE city_id = ?').get(cityId) as { release_at: string } | undefined;
+  if (!setting?.release_at) return null;
+  const timestamp = Date.parse(setting.release_at);
+  return Number.isFinite(timestamp) ? new Date(timestamp) : null;
+}
+
 export function isCollageOpen(cityId: string, now = new Date()) {
-  const local = cityLocalDate(cityId, now);
-  const hour = Math.max(0, Math.min(23, Number(process.env.COLLAGE_LAUNCH_HOUR ?? 12)));
-  const minute = Math.max(0, Math.min(59, Number(process.env.COLLAGE_LAUNCH_MINUTE ?? 0)));
-  return local.month === 12 && local.day === 31 && (local.hour > hour || (local.hour === hour && local.minute >= minute));
+  const releaseAt = getCollageReleaseAt(cityId);
+  return releaseAt !== null && now.getTime() >= releaseAt.getTime();
 }
 
 type GeneratedCollage = { userId: number; collageId: number };
@@ -282,7 +289,7 @@ type CityCollageResult = { generated: number; collages: GeneratedCollage[]; erro
 
 function formatTaskDate(value: string) {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return `31 декабря ${new Date().getFullYear()} года`;
+  if (Number.isNaN(date.getTime())) return 'в выбранную дату';
   return new Intl.DateTimeFormat('ru-RU', {
     timeZone: 'Europe/Moscow', day: 'numeric', month: 'long', year: 'numeric'
   }).format(date).replace(/ г\.?$/, ' года');
@@ -447,6 +454,7 @@ export async function generateCollagesForCity(cityId: string, now = new Date()) 
         } catch {
           failed++;
         }
+        await waitForNextCollageSend();
       }
     }
     return { skipped: false, generated: result.generated, total: result.collages.length, sent, failed, deliveryDeferred, errors: result.errors };
@@ -485,6 +493,7 @@ export async function generateAndDeliverCollages(now = new Date()) {
             reason: error instanceof Error ? error.message.slice(0, 300) : 'Unknown delivery error',
           });
         }
+        await waitForNextCollageSend();
       }
     }
   } finally {

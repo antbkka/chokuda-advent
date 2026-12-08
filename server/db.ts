@@ -356,6 +356,17 @@ db.exec(`CREATE TABLE IF NOT EXISTS collage_delivery_log (
   status TEXT NOT NULL CHECK(status IN ('sent','failed')), error TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 ); CREATE INDEX IF NOT EXISTS collage_delivery_city ON collage_delivery_log(city_id, created_at);`);
 
+db.exec(`CREATE TABLE IF NOT EXISTS collage_release_settings (
+  city_id TEXT PRIMARY KEY REFERENCES cities(id) ON DELETE CASCADE,
+  release_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS city_calendar_settings (
+  city_id TEXT PRIMARY KEY REFERENCES cities(id) ON DELETE CASCADE,
+  door_count INTEGER NOT NULL DEFAULT 25 CHECK(door_count BETWEEN 1 AND 31),
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);`);
+
 const taskColumns = db.prepare('PRAGMA table_info(advent_tasks)').all() as { name: string }[];
 if (!taskColumns.some((column) => column.name === 'max_photos')) db.exec('ALTER TABLE advent_tasks ADD COLUMN max_photos INTEGER NOT NULL DEFAULT 1');
 
@@ -365,6 +376,8 @@ if (cityCount.count === 0) {
   insertCity.run('rostov', 'Ростов-на-Дону');
   insertCity.run('krasnodar', 'Краснодар');
 }
+db.prepare(`INSERT OR IGNORE INTO city_calendar_settings(city_id, door_count)
+  SELECT id, CASE WHEN id = 'krasnodar' THEN 31 ELSE 25 END FROM cities`).run();
 
 
 } else {
@@ -376,9 +389,13 @@ export function hashSessionToken(token: string) {
 }
 
 export function ensureUser(telegramId: string, firstName: string) {
-  return db.prepare(`INSERT INTO users(telegram_id, first_name) VALUES (?, ?)
+  const changed = db.prepare(`INSERT INTO users(telegram_id, first_name) VALUES (?, ?)
     ON CONFLICT(telegram_id) DO UPDATE SET first_name = excluded.first_name
-    RETURNING id, telegram_id, first_name`).get(telegramId, firstName) as { id: number; telegram_id: string; first_name: string };
+      WHERE users.first_name <> excluded.first_name
+    RETURNING id, telegram_id, first_name`).get(telegramId, firstName) as { id: number; telegram_id: string; first_name: string } | undefined;
+  if (changed) return changed;
+  return db.prepare('SELECT id, telegram_id, first_name FROM users WHERE telegram_id = ?')
+    .get(telegramId) as { id: number; telegram_id: string; first_name: string };
 }
 
 export function createSession(principalType: 'user' | 'partner', principalId: number, cityId: string) {
