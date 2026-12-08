@@ -10,6 +10,7 @@ import { useT } from '../lib/i18n';
 import { useUiStore } from '../lib/store';
 import { isTelegramWebApp } from '../lib/telegram';
 import { BottomSheet, Button, Card, Chip, EmptyState, ProgressBar, SkeletonLoader, useToast } from '../components/ui';
+import { WelcomeDialog } from '../components/WelcomeDialog';
 
 type CouponResponse = { id: string; qr: string | null; redemptionCode?: string | null; redemptionFormat?: 'qr' | 'text' };
 
@@ -18,6 +19,8 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
   const t = useT();
   const language = useUiStore((state) => state.language);
   const setUser = useUiStore((state) => state.setUser);
+  const user = useUiStore((state) => state.user);
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
   const setOpenedDays = useUiStore((state) => state.setOpenedDays);
   const showToast = useToast();
   const [calendar, setCalendar] = useState<CalendarPayload | null>(null);
@@ -61,6 +64,24 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
     Promise.all([sessionRequest, calendarRequest]).catch((error: Error) => { if (alive) setLoadError(error.message); }).finally(() => { if (alive) setBusy(false); });
     return () => { alive = false; };
   }, [cityId, language, preview, previewData, setOpenedDays, setUser, location.pathname]);
+  useEffect(() => {
+    if (busy || preview) return;
+    const identity = user?.role === 'user' ? `user-${user.id}` : 'guest';
+    const storageKey = `chokuda:first-launch-welcome:v1:${cityId}:${identity}`;
+    try {
+      if (window.localStorage.getItem(storageKey) !== 'seen') setWelcomeOpen(true);
+    } catch {
+      setWelcomeOpen(true);
+    }
+  }, [busy, cityId, preview, user?.id, user?.role]);
+
+  const dismissWelcome = () => {
+    const identity = user?.role === 'user' ? `user-${user.id}` : 'guest';
+    const storageKey = `chokuda:first-launch-welcome:v1:${cityId}:${identity}`;
+    try { window.localStorage.setItem(storageKey, 'seen'); } catch { /* The dialog still closes when storage is unavailable. */ }
+    setWelcomeOpen(false);
+  };
+
   useEffect(() => {
     if (!selected || preview || !isTelegramWebApp()) return;
     const sync = () => { void refresh(); };
@@ -112,7 +133,7 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
     finally { setClaiming(false); }
   };
 
-  return <div className="app-main"><AppHeader cityId={cityId} preview={preview} /><main className="page-content calendar-page">
+  return <div className="app-main"><AppHeader cityId={cityId} preview={preview} /><WelcomeDialog cityId={cityId} open={welcomeOpen} onClose={dismissWelcome} userName={user?.role === 'user' ? user.name : undefined} /><main className="page-content calendar-page">
     <section className="calendar-hero" aria-labelledby="calendar-heading">
       <div className="calendar-hero__copy"><Chip tone="accent"><Snowflake size={13} />{cityName}</Chip><h1 id="calendar-heading">{t('december')}<br /><span>{format(campaign, 'yyyy')}</span></h1><p>{language === 'ru' ? 'Двадцать четыре дня, чтобы находить приятное рядом.' : 'Twenty-four small reasons to find something lovely nearby.'}</p></div>
       <div className="calendar-hero__art" aria-hidden="true"><span className="hero-orbit hero-orbit--one" /><span className="hero-orbit hero-orbit--two" /><span className="hero-crystal"><Snowflake /></span><span className="hero-dot hero-dot--one" /><span className="hero-dot hero-dot--two" /></div>
