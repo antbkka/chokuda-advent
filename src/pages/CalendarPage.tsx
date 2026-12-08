@@ -79,9 +79,9 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
   const formattedMonth = format(campaign, language === 'ru' ? 'LLLL yyyy' : 'LLLL yyyy', { locale });
 
   const refresh = async () => {
-    if (preview) { setCalendar({ city: previewData?.city ?? { id: cityId, name: cityLabel(cityId, language) }, doors: cityId === 'rostov' ? 25 : 31, offers: previewData?.offers ?? [] }); return; }
+    if (preview) { setCalendar({ city: previewData?.city ?? { id: cityId, name: cityLabel(cityId, language) }, doors: cityId === 'rostov' ? 25 : 31, offers: previewData?.offers ?? [] }); setConfiguredDoorCount(cityId === 'rostov' ? 25 : 31); return; }
     const data = await api<CalendarPayload>(`/api/calendar/${cityId}`, cityId);
-    setCalendar(data); setOpenedDays(data.offers.filter((offer) => offer.coupon).map((offer) => offer.door));
+    setCalendar(data); setConfiguredDoorCount(data.doors); setOpenedDays(data.offers.filter((offer) => offer.coupon).map((offer) => offer.door));
     if (selected) { const refreshed = data.offers.find((offer) => offer.id === selected.id); if (refreshed) setSelected(refreshed); }
   };
 
