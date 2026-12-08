@@ -360,6 +360,11 @@ db.exec(`CREATE TABLE IF NOT EXISTS collage_release_settings (
   city_id TEXT PRIMARY KEY REFERENCES cities(id) ON DELETE CASCADE,
   release_at TEXT NOT NULL,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS city_calendar_settings (
+  city_id TEXT PRIMARY KEY REFERENCES cities(id) ON DELETE CASCADE,
+  door_count INTEGER NOT NULL DEFAULT 25 CHECK(door_count BETWEEN 1 AND 31),
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );`);
 
 const taskColumns = db.prepare('PRAGMA table_info(advent_tasks)').all() as { name: string }[];
@@ -371,6 +376,8 @@ if (cityCount.count === 0) {
   insertCity.run('rostov', 'Ростов-на-Дону');
   insertCity.run('krasnodar', 'Краснодар');
 }
+db.prepare(`INSERT OR IGNORE INTO city_calendar_settings(city_id, door_count)
+  SELECT id, CASE WHEN id = 'krasnodar' THEN 31 ELSE 25 END FROM cities`).run();
 
 
 } else {
