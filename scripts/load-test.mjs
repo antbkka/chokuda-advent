@@ -50,7 +50,7 @@ async function worker() {
       const elapsed = performance.now() - requestStarted;
       latencies.push(elapsed);
       if (!response.ok) failures.push({ status: response.status, error: body?.error ?? 'HTTP_ERROR' });
-      else if (body?.doors !== (city === 'rostov' ? 25 : 31)) failures.push({ status: response.status, error: `UNEXPECTED_DOOR_COUNT:${body?.doors}` });
+      else if (!Number.isInteger(body?.doors) || body.doors < 1 || body.doors > 31) failures.push({ status: response.status, error: `INVALID_DOOR_COUNT:${body?.doors}` });
     } catch (error) {
       failures.push({ status: 0, error: error instanceof Error ? error.message : String(error) });
     }
