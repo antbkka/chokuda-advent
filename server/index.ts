@@ -1240,7 +1240,12 @@ app.post('/api/partner/holiday/collages/generate', requirePartner, requireOrgani
       ...result,
       cityId: partner.city_id,
       message: result.deliveryDeferred
-        ? `К генерации готово участников: ${result.total}. Отправка запланирована на ${new Date((db.prepare('SELECT release_at FROM collage_release_settings WHERE city_id = ?').get(partner.city_id) as { release_at: string } | undefined)?.release_at ?? (partner.city_id === 'rostov' ? '2027-01-06T12:00:00+03:00' : '2026-12-31T12:00:00+03:00')).toLocaleString('ru-RU')}.`
+        ? (() => {
+            const releaseAt = (db.prepare('SELECT release_at FROM collage_release_settings WHERE city_id = ?').get(partner.city_id) as { release_at: string } | undefined)?.release_at;
+            return releaseAt
+              ? `К генерации готово участников: ${result.total}. Автоматическая отправка запланирована на ${new Date(releaseAt).toLocaleString('ru-RU')}.`
+              : `К генерации готово участников: ${result.total}. Дата отправки не выбрана — автоматическая отправка отключена. Задайте дату в настройках коллажей.`;
+          })()
         : `Подготовлено коллажей: ${result.total}; отправлено: ${result.sent}; ошибок доставки: ${result.failed}.`,
     });
   } catch (error) {
