@@ -50,7 +50,7 @@ test('offer editor configures QR or text redemption and partner short codes', ()
  assert.ok(admin.includes('Как пользователь предъявляет промокод'));
  assert.ok(admin.includes("redemptionFormat: form.redemptionFormat"));
  assert.ok(admin.includes('Короткое имя промокода'));
- assert.ok(calendar.includes("selected.redemption_format === 'text' && redemptionCode"));
+ assert.ok(calendar.includes("(selected.redemption_mode === 'shared' || selected.redemption_format === 'text') && redemptionCode"));
  assert.ok(calendar.includes("selected.redemption_format !== 'text' && qr"));
  assert.ok(partnerApp.includes("'/api/partner/redemptions'"));
  assert.ok(partnerApp.includes('История погашений'));
@@ -58,6 +58,17 @@ test('offer editor configures QR or text redemption and partner short codes', ()
  assert.ok(server.includes('c.redeemed_at AS redeemed_at'));
 });
 
+
+test('offers support a shared promo code shown to every user after claiming', () => {
+  assert.ok(admin.includes('Один общий промокод для всех'));
+  assert.ok(admin.includes("redemptionMode: form.redemptionMode"));
+  assert.ok(server.includes("redemption_mode === 'shared'"));
+  assert.ok(server.includes("redemptionCode: sharedCode"));
+  assert.ok(server.includes('VALUES (?, ?, NULL, ?, ?)'));
+  assert.ok(calendar.includes("selected.redemption_mode === 'shared'"));
+  assert.ok(calendar.includes('Общий промокод акции'));
+  assert.ok(db.includes("DEFAULT 'individual' CHECK(redemption_mode IN ('individual','shared'))"));
+});
 
 test('organizer can add calendar doors and clear collage delivery schedule', () => {
  assert.ok(admin.includes('Добавить окошко'));
