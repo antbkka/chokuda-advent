@@ -177,7 +177,7 @@ function calendarDoorLimit(cityId: string) {
   return Math.max(1, Math.min(31, Number(setting?.door_count ?? (cityId === 'krasnodar' ? 31 : 25))));
 }
 type Partner = { id: number; city_id: string; name: string; username: string; role: string; telegram_id?: string | null; is_superadmin?: number; active?: number; short_code?: string | null; status?: string };
-type Offer = { id: number; city_id: string; door: number; title: string; description: string; terms: string; image_url: string | null; partner_id: number | null; opens_at: string; expires_at: string | null; max_claims: number | null; active: number; box_type?: string; animation_type?: string; redemption_format?: 'qr' | 'text'; redemption_code?: string | null };
+type Offer = { id: number; city_id: string; door: number; title: string; description: string; terms: string; image_url: string | null; partner_id: number | null; opens_at: string; expires_at: string | null; max_claims: number | null; active: number; box_type?: string; animation_type?: string; redemption_format?: 'qr' | 'text'; redemption_mode?: 'individual' | 'shared'; redemption_code?: string | null; promo_code?: string | null };
 type Session = { principal_type: 'user' | 'partner'; principal_id: number; city_id: string; expires_at: string };
 
 const cityByIdStatement = db.prepare(
@@ -195,7 +195,7 @@ const userSessionStatement = db.prepare(`
 `);
 
 const calendarOffersStatement = db.prepare(`
-  SELECT o.id, o.door, o.title, o.description, o.terms, o.image_url, o.box_type, o.animation_type, o.redemption_format,
+  SELECT o.id, o.door, o.title, o.description, o.terms, o.image_url, o.box_type, o.animation_type, o.redemption_format, o.redemption_mode, o.promo_code,
     p.name AS partner_name, p.description AS partner_description, p.logo_url AS partner_logo_url,
     p.address AS partner_address, p.phone AS partner_phone, p.website_url AS partner_website_url,
     p.social_url AS partner_social_url, p.booking_url AS partner_booking_url,
@@ -556,6 +556,31 @@ app.post('/api/offers/:offerId/claim', requireUser, asyncHandler(async (req, res
   if (Date.now() < Date.parse(offer.opens_at)) return res.status(403).json({ error: 'Это окошко ещё закрыто.' });
   if (offer.expires_at && Date.now() > Date.parse(offer.expires_at)) return res.status(410).json({ error: 'Срок действия предложения закончился.' });
 
+  if (offer.redemption_mode === 'shared') {
+    const sharedCode = String(offer.promo_code ?? '').trim();
+    if (!sharedCode) return res.status(409).json({ error: 'Для общего промокода не задано значение.' });
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      let coupon = db.prepare('SELECT public_id FROM coupons WHERE offer_id = ? AND user_id = ?').get(offer.id, userId) as { public_id: string } | undefined;
+      if (!coupon) {
+        if (offer.max_claims !== null) {
+          const count = (db.prepare('SELECT COUNT(*) AS count FROM coupons WHERE offer_id = ?').get(offer.id) as { count: number }).count;
+          if (count >= offer.max_claims) throw new Error('LIMIT_REACHED');
+        }
+        const publicId = randomBytes(10).toString('hex');
+        db.prepare('INSERT INTO coupons(public_id, secret_hash, redemption_code, offer_id, user_id) VALUES (?, ?, NULL, ?, ?)')
+          .run(publicId, createHash('sha256').update(publicId).digest('hex'), offer.id, userId);
+        coupon = { public_id: publicId };
+      }
+      db.exec('COMMIT');
+      return res.status(201).json({ id: coupon.public_id, qr: null, redemptionCode: sharedCode, redemptionFormat: 'text', shared: true });
+    } catch (error) {
+      try { db.exec('ROLLBACK'); } catch { /* no open transaction */ }
+      if (error instanceof Error && error.message === 'LIMIT_REACHED') return res.status(409).json({ error: 'Предложение уже закончилось.' });
+      throw error;
+    }
+  }
+
   const partner = db.prepare('SELECT short_code FROM partners WHERE id = ? AND city_id = ?').get(offer.partner_id, offer.city_id) as { short_code?: string | null } | undefined;
   if (!partner?.short_code) return res.status(409).json({ error: 'Для этого заведения администратор ещё не настроил короткое имя промокода.' });
   const cityCode = offer.city_id === 'rostov' ? 'RND' : 'KRD';
@@ -836,9 +861,9 @@ app.post('/api/partner/partners', requirePartner, requireOrganizer, (_req, res) 
 app.post('/api/partner/offers', requirePartner, requireOrganizer, (req, res) => {
   const partner = res.locals.partner as Partner;
   if (partner.role !== 'organizer') return res.status(403).json({ error: 'Управлять календарём может только организатор.' });
-  const { door, title, description, terms = '', opensAt, expiresAt = null, imageUrl = null, partnerId = null, maxClaims = null, promoCode = null, active = true, boxType = DEFAULT_BOX_TYPE, animationType = DEFAULT_ANIMATION, redemptionFormat = 'qr', actionUrl = null, actionLabel = 'Перейти к партнёру' } = req.body as {
+  const { door, title, description, terms = '', opensAt, expiresAt = null, imageUrl = null, partnerId = null, maxClaims = null, promoCode = null, redemptionMode = 'individual', active = true, boxType = DEFAULT_BOX_TYPE, animationType = DEFAULT_ANIMATION, redemptionFormat = 'qr', actionUrl = null, actionLabel = 'Перейти к партнёру' } = req.body as {
     door?: number; title?: string; description?: string; terms?: string; opensAt?: string;
-    expiresAt?: string | null; imageUrl?: string | null; partnerId?: number | null; maxClaims?: number | null; promoCode?: string | null; active?: boolean; boxType?: string; animationType?: string; redemptionFormat?: string; actionUrl?: string | null; actionLabel?: string;
+    expiresAt?: string | null; imageUrl?: string | null; partnerId?: number | null; maxClaims?: number | null; promoCode?: string | null; redemptionMode?: string; active?: boolean; boxType?: string; animationType?: string; redemptionFormat?: string; actionUrl?: string | null; actionLabel?: string;
   };
   if (!Number.isInteger(door) || Number(door) < 1 || Number(door) > calendarDoorLimit(partner.city_id) || !title?.trim() || !description?.trim() || !opensAt || Number.isNaN(Date.parse(opensAt)))
     return res.status(400).json({ error: 'Укажите номер окошка, название, описание и корректную дату открытия.' });
@@ -846,10 +871,11 @@ app.post('/api/partner/offers', requirePartner, requireOrganizer, (req, res) => 
     return res.status(400).json({ error: 'Партнёр должен относиться к этому городу.' });
   if (maxClaims !== null && (!Number.isInteger(maxClaims) || maxClaims < 1)) return res.status(400).json({ error: 'Лимит должен быть целым числом больше нуля.' });
   if (actionUrl && !/^https?:\/\//i.test(actionUrl)) return res.status(400).json({ error: 'Ссылка должна начинаться с http:// или https://.' });
-  if (!isBoxType(boxType) || !isOpeningAnimation(animationType) || !['qr', 'text'].includes(redemptionFormat)) return res.status(400).json({ error: 'Выберите доступный дизайн, анимацию и формат погашения.' });
+  if (!isBoxType(boxType) || !isOpeningAnimation(animationType) || !['qr', 'text'].includes(redemptionFormat) || !['individual', 'shared'].includes(redemptionMode)) return res.status(400).json({ error: 'Выберите корректный дизайн, анимацию и механику промокода.' });
+  if (redemptionMode === 'shared' && !String(promoCode ?? '').trim()) return res.status(400).json({ error: 'Укажите общий промокод для всех пользователей.' });
   try {
-    const result = db.prepare(`INSERT INTO offers(city_id, door, title, description, terms, image_url, partner_id, opens_at, expires_at, max_claims, promo_code, active, box_type, animation_type, redemption_format, action_url, action_label)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(partner.city_id, Number(door), title.trim(), description.trim(), terms, imageUrl, Number(partnerId), opensAt, expiresAt, maxClaims, promoCode?.trim() || null, active ? 1 : 0, boxType, animationType, redemptionFormat, actionUrl, String(actionLabel).trim().slice(0, 40) || 'Перейти к партнёру');
+    const result = db.prepare(`INSERT INTO offers(city_id, door, title, description, terms, image_url, partner_id, opens_at, expires_at, max_claims, promo_code, redemption_mode, active, box_type, animation_type, redemption_format, action_url, action_label)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(partner.city_id, Number(door), title.trim(), description.trim(), terms, imageUrl, Number(partnerId), opensAt, expiresAt, maxClaims, promoCode?.trim() || null, redemptionMode, active ? 1 : 0, boxType, animationType, redemptionFormat, actionUrl, String(actionLabel).trim().slice(0, 40) || 'Перейти к партнёру');
     res.status(201).json({ id: result.lastInsertRowid });
   } catch (cause) {
     return res.status(409).json({ error: 'Для этого окошка уже заведено предложение.' });
@@ -871,9 +897,11 @@ app.patch('/api/partner/offers/:offerId', requirePartner, requireOrganizer, (req
   if ('actionUrl' in req.body && req.body.actionUrl && !/^https?:\/\//i.test(req.body.actionUrl)) return res.status(400).json({ error: 'Ссылка должна начинаться с http:// или https://.' });
   if ('actionLabel' in req.body && (typeof req.body.actionLabel !== 'string' || req.body.actionLabel.length > 40)) return res.status(400).json({ error: 'Название кнопки должно быть не длиннее 40 символов.' });
   if ('redemptionFormat' in req.body && !['qr', 'text'].includes(req.body.redemptionFormat)) return res.status(400).json({ error: 'Выберите корректный формат погашения.' });
+  if ('redemptionMode' in req.body && !['individual', 'shared'].includes(req.body.redemptionMode)) return res.status(400).json({ error: 'Выберите корректную механику промокода.' });
+  if (req.body.redemptionMode === 'shared' && !String(req.body.promoCode ?? '').trim()) return res.status(400).json({ error: 'Укажите общий промокод для всех пользователей.' });
   if ('expiresAt' in req.body && req.body.expiresAt !== null && Number.isNaN(Date.parse(req.body.expiresAt))) return res.status(400).json({ error: 'Проверьте срок действия.' });
   if ('maxClaims' in req.body && req.body.maxClaims !== null && (!Number.isInteger(req.body.maxClaims) || req.body.maxClaims < 1)) return res.status(400).json({ error: 'Лимит должен быть целым числом больше нуля.' });
-  const fields: Record<string, string> = { title: 'title', description: 'description', terms: 'terms', door: 'door', opensAt: 'opens_at', expiresAt: 'expires_at', imageUrl: 'image_url', partnerId: 'partner_id', maxClaims: 'max_claims', promoCode: 'promo_code', boxType: 'box_type', animationType: 'animation_type', redemptionFormat: 'redemption_format', actionUrl: 'action_url', actionLabel: 'action_label' };
+  const fields: Record<string, string> = { title: 'title', description: 'description', terms: 'terms', door: 'door', opensAt: 'opens_at', expiresAt: 'expires_at', imageUrl: 'image_url', partnerId: 'partner_id', maxClaims: 'max_claims', promoCode: 'promo_code', redemptionMode: 'redemption_mode', boxType: 'box_type', animationType: 'animation_type', redemptionFormat: 'redemption_format', actionUrl: 'action_url', actionLabel: 'action_label' };
   const updates: string[] = []; const values: SQLInputValue[] = [];
   for (const [key, column] of Object.entries(fields)) if (key in req.body) { updates.push(`${column} = ?`); values.push((req.body[key] ?? null) as SQLInputValue); }
   if ('active' in req.body) { updates.push('active = ?'); values.push(req.body.active ? 1 : 0); }
