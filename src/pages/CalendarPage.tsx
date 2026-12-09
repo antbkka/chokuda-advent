@@ -12,7 +12,7 @@ import { isTelegramWebApp } from '../lib/telegram';
 import { BottomSheet, Button, Card, Chip, EmptyState, ProgressBar, SkeletonLoader, useToast } from '../components/ui';
 import { WelcomeDialog } from '../components/WelcomeDialog';
 
-type CouponResponse = { id: string; qr: string | null; redemptionCode?: string | null; redemptionFormat?: 'qr' | 'text' };
+type CouponResponse = { id: string; qr: string | null; redemptionCode?: string | null; redemptionFormat?: 'qr' | 'text'; shared?: boolean };
 
 export default function CalendarPage({ cityId, preview = false, previewData }: { cityId: CityId; preview?: boolean; previewData?: { city: CalendarPayload['city']; doors?: number; offers: CalendarOffer[] } }) {
   const location = useLocation();
@@ -116,7 +116,8 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
     openTimer.current = window.setTimeout(() => {
       setViewedDays((current) => new Set(current).add(day));
       setOpeningDay(null); setSelected(offer);
-      if (!preview && offer.coupon && offer.coupon.status !== 'redeemed') api<{ qr: string | null; redemptionCode?: string | null; redemptionFormat?: 'qr' | 'text' }>(`/api/coupons/${offer.coupon.id}/qr`, cityId).then((result) => { setQr(result.qr); setRedemptionCode(result.redemptionCode ?? null); }).catch((error: Error) => showToast(error.message, 'error'));
+      if (offer.redemption_mode === 'shared' && offer.coupon) setRedemptionCode(offer.promo_code ?? null);
+      else if (!preview && offer.coupon && offer.coupon.status !== 'redeemed') api<{ qr: string | null; redemptionCode?: string | null; redemptionFormat?: 'qr' | 'text' }>(`/api/coupons/${offer.coupon.id}/qr`, cityId).then((result) => { setQr(result.qr); setRedemptionCode(result.redemptionCode ?? null); }).catch((error: Error) => showToast(error.message, 'error'));
     }, reducedMotion ? 1 : 840);
   };
 
@@ -163,7 +164,7 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
       {selected && <div className="gift-sheet-content">
         <div className="gift-sheet__art" aria-hidden="true">{selected.image_url ? <img src={selected.image_url} alt="" /> : <Gift />}</div>
         <div className="gift-sheet__copy"><Chip tone="accent">{t('gift')} · {String(selected.door).padStart(2, '0')}</Chip><p>{selected.description}</p>{selected.terms && <p className="gift-terms"><strong>{t('terms')}</strong>{selected.terms}</p>}{(selected.action_url || selected.partner_booking_url || selected.partner_website_url) && <a className="gift-partner-action" href={selected.action_url || selected.partner_booking_url || selected.partner_website_url!} target="_blank" rel="noopener noreferrer">{selected.action_url ? (selected.action_label || 'Перейти к партнёру') : selected.partner_booking_url ? 'Записаться' : 'Перейти к партнёру'}</a>}</div>
-        {selected.coupon?.status === 'redeemed' ? <div className="inline-message inline-message--success"><Check size={17} />Подарок получен</div> : selected.redemption_format === 'text' && redemptionCode ? <div className="coupon-code-card"><code>{redemptionCode}</code><Button size="sm" variant="secondary" onClick={() => void navigator.clipboard.writeText(redemptionCode)}>Скопировать код</Button><p>Покажите код сотруднику заведения</p></div> : selected.redemption_format !== 'text' && qr ? <div className="coupon-qr"><img src={qr} alt="QR code for this gift" /><p>{language === 'ru' ? 'Покажите QR-код сотруднику партнёра. Он действует один раз.' : 'Show this QR code to the partner. It can be redeemed once.'}</p></div> : message ? <div className="inline-message inline-message--success"><Check size={17} />{message}</div> : <Button size="lg" onClick={() => void claimGift()} disabled={claiming || selected.expired}>{claiming ? t('loading') : selected.expired ? (language === 'ru' ? 'Срок предложения истёк' : 'Offer expired') : t('getGift')}</Button>}
+        {selected.coupon?.status === 'redeemed' ? <div className="inline-message inline-message--success"><Check size={17} />Подарок получен</div> : (selected.redemption_mode === 'shared' || selected.redemption_format === 'text') && redemptionCode ? <div className="coupon-code-card"><code>{redemptionCode}</code><Button size="sm" variant="secondary" onClick={() => void navigator.clipboard.writeText(redemptionCode)}>Скопировать код</Button><p>{selected.redemption_mode === 'shared' ? 'Общий промокод акции. Используйте его при покупке на сайте или в кассе партнёра.' : 'Покажите код сотруднику заведения'}</p></div> : selected.redemption_format !== 'text' && qr ? <div className="coupon-qr"><img src={qr} alt="QR code for this gift" /><p>{language === 'ru' ? 'Покажите QR-код сотруднику партнёра. Он действует один раз.' : 'Show this QR code to the partner. It can be redeemed once.'}</p></div> : message ? <div className="inline-message inline-message--success"><Check size={17} />{message}</div> : <Button size="lg" onClick={() => void claimGift()} disabled={claiming || selected.expired}>{claiming ? t('loading') : selected.expired ? (language === 'ru' ? 'Срок предложения истёк' : 'Offer expired') : t('getGift')}</Button>}
       </div>}
     </BottomSheet>
   </div>;
