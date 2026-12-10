@@ -2,7 +2,7 @@ export type CityId = 'rostov' | 'krasnodar';
 export type CalendarOffer = {
   id: number; door: number; title: string; description: string; terms: string; image_url: string | null;
   opens_at: string; expires_at: string | null; max_claims: number | null; active: number;
-  box_type?: string | null; animation_type?: string | null; redemption_format?: 'qr' | 'text'; redemption_code?: string | null;
+  box_type?: string | null; animation_type?: string | null; redemption_format?: 'qr' | 'text'; redemption_mode?: 'individual' | 'shared'; redemption_code?: string | null;
   available: boolean; expired: boolean; coupon: { id: string; status: string } | null;
   holidayTask?: { id: number; type: 'wish' | 'photo'; title: string; description: string; maxPhotos: number } | null;
   partner_id?: number | null; partner_name?: string | null; partner_description?: string | null; partner_logo_url?: string | null; partner_address?: string | null; partner_phone?: string | null; partner_website_url?: string | null; partner_social_url?: string | null; partner_booking_url?: string | null; action_url?: string | null; action_label?: string | null; promo_code?: string | null;
