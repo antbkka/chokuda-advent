@@ -55,6 +55,7 @@ db.exec(`
     box_type TEXT NOT NULL DEFAULT 'classic' CHECK(box_type IN ('classic','red','green','gold','cardboard','contrast')),
     animation_type TEXT NOT NULL DEFAULT 'gift_lid' CHECK(animation_type IN ('gift_lid','cardboard_fold','lid_lift','festive_glow')),
     redemption_format TEXT NOT NULL DEFAULT 'qr' CHECK(redemption_format IN ('qr','text')),
+    redemption_mode TEXT NOT NULL DEFAULT 'individual' CHECK(redemption_mode IN ('individual','shared')),
     active INTEGER NOT NULL DEFAULT 1, UNIQUE(city_id, door)
   );
   CREATE TABLE IF NOT EXISTS coupons (
@@ -298,10 +299,11 @@ if (offerSchema?.sql.includes('box_type') && !offerSchema.sql.includes("'contras
         box_type TEXT NOT NULL DEFAULT 'classic' CHECK(box_type IN ('classic','red','green','gold','cardboard','contrast')),
         animation_type TEXT NOT NULL DEFAULT 'gift_lid' CHECK(animation_type IN ('gift_lid','cardboard_fold','lid_lift','festive_glow')),
         redemption_format TEXT NOT NULL DEFAULT 'qr' CHECK(redemption_format IN ('qr','text')),
+        redemption_mode TEXT NOT NULL DEFAULT 'individual' CHECK(redemption_mode IN ('individual','shared')),
         active INTEGER NOT NULL DEFAULT 1, UNIQUE(city_id, door)
       );
-      INSERT INTO offers_chokuda_migration(id,city_id,door,title,description,terms,image_url,partner_id,opens_at,expires_at,max_claims,promo_code,action_url,action_label,box_type,animation_type,redemption_format,active)
-        SELECT id,city_id,door,title,description,terms,image_url,partner_id,opens_at,expires_at,max_claims,promo_code,action_url,action_label,box_type,animation_type,COALESCE(redemption_format, 'qr'),active FROM offers;
+      INSERT INTO offers_chokuda_migration(id,city_id,door,title,description,terms,image_url,partner_id,opens_at,expires_at,max_claims,promo_code,action_url,action_label,box_type,animation_type,redemption_format,redemption_mode,active)
+        SELECT id,city_id,door,title,description,terms,image_url,partner_id,opens_at,expires_at,max_claims,promo_code,action_url,action_label,box_type,animation_type,COALESCE(redemption_format, 'qr'),COALESCE(redemption_mode, 'individual'),active FROM offers;
       DROP TABLE offers;
       ALTER TABLE offers_chokuda_migration RENAME TO offers;
       COMMIT;`);
