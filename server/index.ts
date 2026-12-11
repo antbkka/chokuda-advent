@@ -177,7 +177,7 @@ function calendarDoorLimit(cityId: string) {
   return Math.max(1, Math.min(31, Number(setting?.door_count ?? (cityId === 'krasnodar' ? 31 : 25))));
 }
 type Partner = { id: number; city_id: string; name: string; username: string; role: string; organization_id?: number | null; telegram_id?: string | null; is_superadmin?: number; active?: number; short_code?: string | null; status?: string };
-type Offer = { id: number; city_id: string; door: number; title: string; description: string; terms: string; image_url: string | null; partner_id: number | null; opens_at: string; expires_at: string | null; max_claims: number | null; active: number; box_type?: string; animation_type?: string; redemption_format?: 'qr' | 'text'; redemption_mode?: 'individual' | 'shared'; redemption_code?: string | null; promo_code?: string | null };
+type Offer = { id: number; city_id: string; door: number; title: string; description: string; terms: string; image_url: string | null; partner_id: number | null; opens_at: string; expires_at: string | null; max_claims: number | null; active: number; box_type?: string; animation_type?: string; redemption_format?: 'qr' | 'text'; redemption_mode?: 'individual' | 'shared'; redemption_code?: string | null; promo_code?: string | null; partner_name?: string | null; partner_description?: string | null; partner_logo_url?: string | null; partner_address?: string | null; partner_phone?: string | null; partner_website_url?: string | null; partner_social_url?: string | null; partner_booking_url?: string | null; action_url?: string | null; action_label?: string | null };
 type Session = { principal_type: 'user' | 'partner'; principal_id: number; city_id: string; expires_at: string };
 
 const cityByIdStatement = db.prepare(
