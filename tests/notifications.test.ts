@@ -58,7 +58,6 @@ test('newly opened scheduled offers notify city participants once', () => {
   assert.equal(row.type, 'offer_opened'); assert.equal(row.target, 'calendar');
   assert.match(row.title, /Открылось новое окошко/); assert.match(row.message, /Секретный подарок/);
   assert.equal((db.prepare('SELECT notify_on_open FROM offers WHERE id = ?').get(offer.id) as { notify_on_open: number }).notify_on_open, 0);
-  db.prepare("UPDATE notifications SET telegram_status = 'sent' WHERE event_key = ?").run(`offer-opened:${offer.id}`);
 });
 
 test('Telegram notification delivery uses the correct city bot and Web App destination', async () => {
