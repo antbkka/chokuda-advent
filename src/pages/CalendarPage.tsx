@@ -5,7 +5,7 @@ import { enUS, ru } from 'date-fns/locale';
 import { Check, Gift, Snowflake } from 'lucide-react';
 import { AppHeader, MobileNav } from '../components/AppShell';
 import { DayCard } from '../components/calendar/DayCard';
-import { api, cityLabel, type CalendarOffer, type CalendarPayload, type CityId, type UserSession } from '../lib/api';
+import { api, cityLabel, type CalendarOffer, type CalendarPayload, type CityId } from '../lib/api';
 import { useT } from '../lib/i18n';
 import { useUiStore } from '../lib/store';
 import { isTelegramWebApp } from '../lib/telegram';
@@ -48,11 +48,6 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
       return () => { alive = false; };
     }
     setBusy(true); setLoadError('');
-    const sessionRequest = api<UserSession>('/api/auth/session', cityId).then((session) => {
-      if (!alive) return;
-      if (session.user) setUser({ id: session.user.id, name: session.user.name, role: 'user', photoUrl: session.user.photoUrl });
-      if (session.partner) setUser({ id: session.partner.id, name: session.partner.name, role: session.partner.role, isSuperadmin: session.partner.isSuperadmin, photoUrl: session.partner.photoUrl });
-    });
     const calendarRequest = isTelegramWebApp()
       ? api<CalendarPayload>(`/api/calendar/${cityId}`, cityId).then((data) => {
         if (!alive) return;
@@ -61,7 +56,7 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
         setViewedDays((current) => new Set([...current, ...data.offers.filter((offer) => offer.coupon).map((offer) => offer.door)]));
       }).catch((error: Error) => { if (alive) setLoadError(error.message); })
       : Promise.resolve();
-    Promise.all([sessionRequest, calendarRequest]).catch((error: Error) => { if (alive) setLoadError(error.message); }).finally(() => { if (alive) setBusy(false); });
+    calendarRequest.catch((error: Error) => { if (alive) setLoadError(error.message); }).finally(() => { if (alive) setBusy(false); });
     return () => { alive = false; };
   }, [cityId, language, preview, previewData, setOpenedDays, setUser, location.pathname]);
   useEffect(() => {

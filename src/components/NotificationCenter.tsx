@@ -69,11 +69,12 @@ export function NotificationCenter({ cityId }: { cityId: CityId }) {
         if (import.meta.env.DEV) console.debug('Notifications are not available yet.', error);
       } finally { polling = false; }
     };
-    void poll();
+    // Notifications are non-critical for first paint; let the calendar render first.
+    const initialTimer = window.setTimeout(() => void poll(), 5_000);
     const timer = window.setInterval(() => void poll(), 30_000);
     const onVisible = () => { if (document.visibilityState === 'visible') void poll(); };
     document.addEventListener('visibilitychange', onVisible);
-    return () => { active = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
+    return () => { active = false; window.clearTimeout(initialTimer); window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
   }, [cityId, location.pathname, location.search, setUnreadCounts]);
 
   const current = queue[0];

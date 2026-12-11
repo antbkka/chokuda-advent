@@ -49,9 +49,10 @@ function CityCalendar() {
   const { city } = useParams();
   const session = useCitySession(city);
   if (!validCity(city)) return <Navigate to="/rostov" replace />;
-  if (session === undefined) return <LoadingPage />;
   if (session?.partner?.role === 'organizer') return <Navigate to={`/${city}/admin`} replace />;
-  if (session?.partner?.role === 'partner') return <Navigate to={`/${city}/partner`} replace />;
+  if (session?.partner?.role === 'partner' || session?.partner?.role === 'staff') return <Navigate to={`/${city}/partner`} replace />;
+  // Render the calendar while Telegram authentication resolves; the calendar API
+  // independently validates initData, so the two requests can run in parallel.
   return <CalendarPage cityId={city} />;
 }
 function CityMail() {
@@ -60,7 +61,7 @@ function CityMail() {
   if (!validCity(city)) return <Navigate to="/rostov" replace />;
   if (session === undefined) return <LoadingPage />;
   if (session?.partner?.role === 'organizer') return <Navigate to={`/${city}/admin`} replace />;
-  if (session?.partner?.role === 'partner') return <Navigate to={`/${city}/partner`} replace />;
+  if (session?.partner?.role === 'partner' || session?.partner?.role === 'staff') return <Navigate to={`/${city}/partner`} replace />;
   return <HolidayPage cityId={city} section="mail" />;
 }
 function CityCamera() {

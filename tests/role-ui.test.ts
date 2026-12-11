@@ -24,3 +24,20 @@ test('the non-functional admin Settings section is absent', () => {
 test('partner workspace no longer renders the bottom contact-us card', () => {
   assert.doesNotMatch(partnerPage, /contactUrl|Связаться с нами/);
 });
+
+test('calendar renders while Telegram session resolves to parallelize initial data requests', () => {
+  const calendarPage = readFileSync(new URL('../src/pages/CalendarPage.tsx', import.meta.url), 'utf8');
+  assert.match(appRoutes, /return <CalendarPage cityId=\{city\} \/>;/);
+  assert.doesNotMatch(calendarPage, /api<UserSession>\('\/api\/auth\/session'/);
+  assert.match(calendarPage, /api<CalendarPayload>\(\`\/api\/calendar\/\$\{cityId\}\`, cityId\)/);
+});
+
+test('non-critical notifications do not compete with the initial calendar load', () => {
+  const notificationCenter = readFileSync(new URL('../src/components/NotificationCenter.tsx', import.meta.url), 'utf8');
+  assert.match(notificationCenter, /setTimeout\(\(\) => void poll\(\), 5_000\)/);
+});
+
+test('Telegram bridge script does not block HTML parsing', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /telegram-web-app\.js\?64" defer/);
+});
