@@ -3,7 +3,7 @@ import { persist } from 'zustand/middleware';
 import type { CityId } from './api';
 
 export type SeasonMode = 'winter' | 'neutral';
-export type AppUser = { id: number; name: string; role: 'user' | 'partner' | 'organizer'; isSuperadmin?: boolean; photoUrl?: string | null };
+export type AppUser = { id: number; name: string; role: 'user' | 'partner' | 'organizer' | 'staff'; isSuperadmin?: boolean; photoUrl?: string | null };
 type UiState = {
   season: SeasonMode;
   language: 'ru' | 'en';
