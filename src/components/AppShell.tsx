@@ -38,7 +38,7 @@ export function SnowLayer() {
   const flakes = useMemo(() => Array.from({ length: 44 }, (_, index) => ({
     left: `${(index * 67 + 13) % 97 + 1}%`, top: `${(index * 43 + 9) % 96}%`,
     delay: `${-((index * 13) % 28)}s`, duration: `${24 + ((index * 7) % 22)}s`,
-    size: `${1 + ((index * 11) % 3) * .5}px`, opacity: `${.3 + ((index * 17) % 6) * .09}`,
+    size: `${(1 + ((index * 11) % 3) * .5) * 1.1}px`, opacity: `${Math.min(.95, (.3 + ((index * 17) % 6) * .09) * 1.18)}`,
     drift: `${((index * 23) % 36) - 18}px`,
   })), []);
   if (season !== 'winter') return null;
