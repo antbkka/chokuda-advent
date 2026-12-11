@@ -7,6 +7,8 @@ const boxes = readFileSync(new URL('../src/styles/boxes.css', import.meta.url), 
 const server = readFileSync(new URL('../server/index.ts', import.meta.url), 'utf8');
 const calendar = readFileSync(new URL('../src/pages/CalendarPage.tsx', import.meta.url), 'utf8');
 const db = readFileSync(new URL('../server/db.ts', import.meta.url), 'utf8');
+const appShell = readFileSync(new URL('../src/components/AppShell.tsx', import.meta.url), 'utf8');
+const globalStyles = readFileSync(new URL('../src/styles/globals.css', import.meta.url), 'utf8');
 test('gift design controls use functional state updates and partner picker search', () => {
  assert.ok(admin.includes('setForm((current) => ({ ...current, boxType: item.id }))'));
  assert.ok(admin.includes('setForm((current) => ({ ...current, animationType: item.id }))'));
@@ -85,4 +87,13 @@ test('organizer can add calendar doors and clear collage delivery schedule', () 
  assert.ok(calendar.includes('setConfiguredDoorCount(data.doors)'));
  assert.ok(calendar.includes('configuredDoorCount ?? calendar?.doors'));
  assert.ok(calendar.includes('previewData?.doors'));
+});
+
+
+test('snow is pink only in Rostov and has increased visibility', () => {
+ assert.ok(appShell.includes("currentCity === 'rostov' ? ' snow-layer--rostov' : ''"));
+ assert.ok(appShell.includes('Array.from({ length: 144 }'));
+ assert.ok(appShell.includes('3.8 + ((index * 11) % 4) * 1.1'));
+ assert.ok(globalStyles.includes('.snow-layer--rostov i'));
+ assert.ok(globalStyles.includes('#ff83bd'));
 });
