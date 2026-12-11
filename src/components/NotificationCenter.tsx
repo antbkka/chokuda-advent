@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Camera, Mail, X } from 'lucide-react';
+import { Camera, Gift, Mail, X } from 'lucide-react';
 import { api, type CityId } from '../lib/api';
 import { isTelegramWebApp } from '../lib/telegram';
 import { useUiStore } from '../lib/store';
 
-type NotificationTarget = 'camera' | 'mail' | 'admin-mail' | 'admin-photos';
+type NotificationTarget = 'camera' | 'mail' | 'calendar' | 'admin-mail' | 'admin-photos';
 type AppNotification = { id: number; type: string; title: string; message: string; target: NotificationTarget; created_at: string };
 type NotificationPayload = { notifications: AppNotification[]; unread: number; unreadByTarget: { camera: number; mail: number } };
 
@@ -36,7 +36,8 @@ export function NotificationCenter({ cityId }: { cityId: CityId }) {
           ? 'camera'
           : /\/holiday(?:\/|$)/.test(location.pathname) ? 'mail'
           : /\/admin(?:\/|$)/.test(location.pathname) && adminSection === 'holiday-mail' ? 'admin-mail'
-          : /\/admin(?:\/|$)/.test(location.pathname) && adminSection === 'holiday-photos' ? 'admin-photos' : null;
+          : /\/admin(?:\/|$)/.test(location.pathname) && adminSection === 'holiday-photos' ? 'admin-photos'
+          : location.pathname === `/${cityId}` ? 'calendar' : null;
         const viewed = openTarget ? payload.notifications.filter((item) => item.target === openTarget) : [];
         let readCount = 0;
         if (viewed.length) {
@@ -87,12 +88,14 @@ export function NotificationCenter({ cityId }: { cityId: CityId }) {
     dismiss();
     if (current.target === 'admin-mail' || current.target === 'admin-photos') {
       navigate(`/${cityId}/admin?section=${current.target === 'admin-mail' ? 'holiday-mail' : 'holiday-photos'}`);
+    } else if (current.target === 'calendar') {
+      navigate(`/${cityId}`);
     } else {
       navigate(`/${cityId}/${current.target === 'mail' ? 'holiday' : 'camera'}`);
     }
   };
-  const Icon = current.target === 'camera' || current.target === 'admin-photos' ? Camera : Mail;
-  const targetLabel = current.target === 'camera' ? 'камеру' : current.target === 'mail' ? 'почту' : 'модерацию';
+  const Icon = current.target === 'calendar' ? Gift : current.target === 'camera' || current.target === 'admin-photos' ? Camera : Mail;
+  const targetLabel = current.target === 'calendar' ? 'календарь' : current.target === 'camera' ? 'камеру' : current.target === 'mail' ? 'почту' : 'модерацию';
   return <div className="notification-toast" role="dialog" aria-live="polite" aria-label="Новое уведомление">
     <div className="notification-toast__icon"><Icon size={19} /></div>
     <div className="notification-toast__copy"><strong>{current.title}</strong><span>{current.message}</span><button type="button" onClick={() => void open()}>Открыть {targetLabel}</button></div>

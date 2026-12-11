@@ -1,6 +1,6 @@
 import { db, ensureUser } from './db.js';
 
-export type NotificationTarget = 'camera' | 'mail' | 'admin-mail' | 'admin-photos';
+export type NotificationTarget = 'camera' | 'mail' | 'calendar' | 'admin-mail' | 'admin-photos';
 export type NotificationInput = {
   userId: number;
   cityId: string;
@@ -47,6 +47,22 @@ export function createStaffModerationNotification(input: {
   for (const admin of admins) {
     const staffUser = ensureUser(`${input.cityId}:${admin.telegram_id}`, admin.name);
     if (createUserNotification({ ...input, userId: staffUser.id })) created++;
+  }
+  return created;
+}
+
+export function createNotificationsForOpenedOffers() {
+  const offers = db.prepare(`SELECT id, city_id, door, title FROM offers
+    WHERE active = 1 AND notify_on_open = 1 AND datetime(opens_at) <= datetime('now')
+    ORDER BY city_id, door`).all() as { id: number; city_id: string; door: number; title: string }[];
+  let created = 0;
+  for (const offer of offers) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const claimed = db.prepare('UPDATE offers SET notify_on_open = 0 WHERE id = ? AND notify_on_open = 1 AND active = 1').run(offer.id);
+      if (claimed.changes === 1) created += createCityNotification({ cityId: offer.city_id, eventKey: `offer-opened:${offer.id}`, type: 'offer_opened', title: '🎁 Открылось новое окошко!', message: `В календаре доступен подарок №${offer.door}: ${offer.title}. Загляни посмотреть!`, target: 'calendar' });
+      db.exec('COMMIT');
+    } catch (error) { try { db.exec('ROLLBACK'); } catch { /* transaction already closed */ } throw error; }
   }
   return created;
 }

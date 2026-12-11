@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { Telegraf, Markup } from 'telegraf';
 import { db, ensureUser } from './db.js';
-import { createNotificationsForOpenHolidayTasks, createStaffModerationNotification, createUserNotification } from './notifications.js';
+import { createNotificationsForOpenHolidayTasks, createNotificationsForOpenedOffers, createStaffModerationNotification, createUserNotification } from './notifications.js';
 import { redeemPartnerInvitation } from './invitations.js';
 import { renderCollagePdf } from './collage-render.js';
 import { acquireDatabaseJobLock, releaseDatabaseJobLock } from './job-lock.js';
@@ -185,7 +185,7 @@ const notificationMaxAttempts = Math.max(1, Number(process.env.NOTIFICATION_MAX_
 const notificationRetryMinutes = Math.max(1, Number(process.env.NOTIFICATION_RETRY_MINUTES ?? 10));
 let notificationRunning = false;
 
-function notificationMiniAppUrl(cityId: string, target: 'camera' | 'mail' | 'admin-mail' | 'admin-photos') {
+function notificationMiniAppUrl(cityId: string, target: 'camera' | 'mail' | 'calendar' | 'admin-mail' | 'admin-photos') {
   const tunnelFile = resolve('./data/telegram-public-url.txt');
   const tunnel = existsSync(tunnelFile) ? readFileSync(tunnelFile, 'utf8').trim() : '';
   const city = db.prepare('SELECT mini_app_url FROM cities WHERE id = ?').get(cityId) as { mini_app_url: string | null } | undefined;
@@ -195,7 +195,7 @@ function notificationMiniAppUrl(cityId: string, target: 'camera' | 'mail' | 'adm
     const url = new URL(base);
     if (url.protocol !== 'https:') return undefined;
     // The user-facing mail route is /:city/holiday; the notification type is 'mail'.
-    url.pathname = target.startsWith('admin-') ? `/${cityId}/admin` : `/${cityId}/${target === 'mail' ? 'holiday' : 'camera'}`;
+    url.pathname = target.startsWith('admin-') ? `/${cityId}/admin` : target === 'calendar' ? `/${cityId}` : `/${cityId}/${target === 'mail' ? 'holiday' : 'camera'}`;
     url.search = '';
     if (target.startsWith('admin-')) url.searchParams.set('section', target === 'admin-mail' ? 'holiday-mail' : 'holiday-photos');
     url.hash = '';
@@ -215,7 +215,7 @@ export async function deliverPendingNotifications() {
         AND NOT (n.type IN ('wish_received','editorial_wish_received') AND EXISTS (SELECT 1 FROM partners staff WHERE staff.city_id = n.city_id AND staff.telegram_id = substr(u.telegram_id, instr(u.telegram_id, ':') + 1) AND staff.active = 1 AND staff.role IN ('partner','organizer')))
         AND (n.telegram_last_attempt_at IS NULL OR datetime(n.telegram_last_attempt_at) <= datetime('now', ?))
       ORDER BY n.created_at, n.id LIMIT 100`).all(notificationMaxAttempts, `-${notificationRetryMinutes} minutes`) as {
-        id: number; user_id: number; city_id: string; title: string; message: string; target: 'camera' | 'mail' | 'admin-mail' | 'admin-photos';
+        id: number; user_id: number; city_id: string; title: string; message: string; target: 'camera' | 'mail' | 'calendar' | 'admin-mail' | 'admin-photos';
         telegram_attempts: number; telegram_id: string;
       }[];
     for (const item of pending) {
@@ -230,7 +230,7 @@ export async function deliverPendingNotifications() {
         .run(item.id, notificationMaxAttempts, `-${notificationRetryMinutes} minutes`);
       if (claimed.changes !== 1) continue;
       try {
-        const label = item.target === 'camera' ? 'Открыть камеру' : item.target === 'mail' ? 'Открыть почту' : 'Открыть модерацию';
+        const label = item.target === 'camera' ? 'Открыть камеру' : item.target === 'mail' ? 'Открыть почту' : item.target === 'calendar' ? 'Открыть календарь' : 'Открыть модерацию';
         await bot.telegram.sendMessage(item.telegram_id.split(':')[1], `${item.title}\n\n${item.message}`, {
           reply_markup: { inline_keyboard: [[{ text: label, web_app: { url: appUrl } }]] },
         });
@@ -591,6 +591,7 @@ export function startNotificationScheduler() {
   const tick = async () => {
     try {
       createNotificationsForOpenHolidayTasks();
+      createNotificationsForOpenedOffers();
       await deliverPendingNotifications();
     } catch (error) { console.error('Notification delivery failed.', error); }
   };

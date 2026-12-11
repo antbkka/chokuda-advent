@@ -12,7 +12,7 @@ process.env.NOTIFICATION_MAX_ATTEMPTS = '3';
 process.env.DISABLE_TELEGRAM_BOTS = '1';
 
 const { db, ensureUser } = await import('../server/db.js');
-const { createCityNotification, createUserNotification, createStaffModerationNotification, createNotificationsForOpenPhotoTasks, getUserNotifications, markUserNotificationRead } = await import('../server/notifications.js');
+const { createCityNotification, createUserNotification, createStaffModerationNotification, createNotificationsForOpenPhotoTasks, createNotificationsForOpenedOffers, getUserNotifications, markUserNotificationRead } = await import('../server/notifications.js');
 const { deliverApprovedWishes, deliverPendingNotifications, registerDeliveryBot } = await import('../server/bots.js');
 
 const rostovUser = ensureUser('rostov:501', 'Rostov');
@@ -48,6 +48,17 @@ test('newly opened photo tasks create one notification for registered users in t
   assert.equal(createNotificationsForOpenPhotoTasks(), 0);
   assert.equal(getUserNotifications(rostovUser.id, 'rostov').unreadByTarget.camera, 2);
   assert.equal(getUserNotifications(krasnodarUser.id, 'krasnodar').unread, 1);
+});
+
+test('newly opened scheduled offers notify city participants once', () => {
+  const offer = db.prepare("INSERT INTO offers(city_id, door, title, description, opens_at, active, notify_on_open) VALUES ('rostov', 25, 'Секретный подарок', 'Описание', '2020-12-01T00:00:00Z', 1, 1) RETURNING id").get() as { id: number };
+  assert.equal(createNotificationsForOpenedOffers(), 2);
+  assert.equal(createNotificationsForOpenedOffers(), 0);
+  const row = db.prepare("SELECT type, target, title, message FROM notifications WHERE event_key = ? AND city_id = 'rostov'").get(`offer-opened:${offer.id}`) as { type: string; target: string; title: string; message: string };
+  assert.equal(row.type, 'offer_opened'); assert.equal(row.target, 'calendar');
+  assert.match(row.title, /Открылось новое окошко/); assert.match(row.message, /Секретный подарок/);
+  assert.equal((db.prepare('SELECT notify_on_open FROM offers WHERE id = ?').get(offer.id) as { notify_on_open: number }).notify_on_open, 0);
+  db.prepare("UPDATE notifications SET telegram_status = 'sent' WHERE event_key = ?").run(`offer-opened:${offer.id}`);
 });
 
 test('Telegram notification delivery uses the correct city bot and Web App destination', async () => {

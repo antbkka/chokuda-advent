@@ -525,9 +525,19 @@ app.get('/api/calendar/:cityId',
       city,
       doors: calendarDoorLimit(city.id),
       holidayTasks,
-      offers: offers.filter((offer) => offer.door <= calendarDoorLimit(city.id)).map((offer) => ({
+      offers: offers.filter((offer) => offer.door <= calendarDoorLimit(city.id)).map((offer) => {
+        const revealed = Date.now() >= Date.parse(offer.opens_at) || Boolean(offer.public_id);
+        return {
         ...offer,
-        holidayTask: offer.holiday_task_id ? {
+        title: revealed ? offer.title : '', description: revealed ? offer.description : '', terms: revealed ? offer.terms : '', image_url: revealed ? offer.image_url : null,
+        partner_name: revealed ? offer.partner_name : null, partner_description: revealed ? offer.partner_description : null, partner_logo_url: revealed ? offer.partner_logo_url : null,
+        partner_address: revealed ? offer.partner_address : null, partner_phone: revealed ? offer.partner_phone : null, partner_website_url: revealed ? offer.partner_website_url : null,
+        partner_social_url: revealed ? offer.partner_social_url : null, partner_booking_url: revealed ? offer.partner_booking_url : null,
+        action_url: revealed ? offer.action_url : null, action_label: revealed ? offer.action_label : null, promo_code: revealed ? offer.promo_code : null, redemption_code: revealed ? offer.redemption_code : null,
+        public_id: revealed ? offer.public_id : null, coupon_status: revealed ? offer.coupon_status : null,
+        holiday_task_id: revealed ? offer.holiday_task_id : null, holiday_task_type: revealed ? offer.holiday_task_type : null,
+        holiday_task_title: revealed ? offer.holiday_task_title : null, holiday_task_description: revealed ? offer.holiday_task_description : null, holiday_task_max_photos: revealed ? offer.holiday_task_max_photos : null,
+        holidayTask: revealed && offer.holiday_task_id ? {
           id: offer.holiday_task_id,
           type: offer.holiday_task_type,
           title: offer.holiday_task_title,
@@ -536,12 +546,12 @@ app.get('/api/calendar/:cityId',
         } : null,
         expired: Boolean(offer.expires_at && Date.now() > Date.parse(offer.expires_at)),
         available: Date.now() >= Date.parse(offer.opens_at) && (!offer.expires_at || Date.now() <= Date.parse(offer.expires_at)),
-        coupon: offer.public_id ? {
+        coupon: revealed && offer.public_id ? {
           id: offer.public_id,
           status: offer.coupon_status,
           redemptionCode: offer.redemption_code ?? null
         } : null,
-      }))
+      }; })
     };
 
     recordCalendarTiming('transform', performance.now() - transformStartedAt);
@@ -912,8 +922,8 @@ app.post('/api/partner/offers', requirePartner, requireOrganizer, (req, res) => 
   if (!isBoxType(boxType) || !isOpeningAnimation(animationType) || !['qr', 'text'].includes(redemptionFormat) || !['individual', 'shared'].includes(redemptionMode)) return res.status(400).json({ error: 'Выберите корректный дизайн, анимацию и механику промокода.' });
   if (redemptionMode === 'shared' && !String(promoCode ?? '').trim()) return res.status(400).json({ error: 'Укажите общий промокод для всех пользователей.' });
   try {
-    const result = db.prepare(`INSERT INTO offers(city_id, door, title, description, terms, image_url, partner_id, opens_at, expires_at, max_claims, promo_code, redemption_mode, active, box_type, animation_type, redemption_format, action_url, action_label)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(partner.city_id, Number(door), title.trim(), description.trim(), terms, imageUrl, Number(partnerId), opensAt, expiresAt, maxClaims, promoCode?.trim() || null, redemptionMode, active ? 1 : 0, boxType, animationType, redemptionFormat, actionUrl, String(actionLabel).trim().slice(0, 40) || 'Перейти к партнёру');
+    const result = db.prepare(`INSERT INTO offers(city_id, door, title, description, terms, image_url, partner_id, opens_at, expires_at, max_claims, promo_code, redemption_mode, active, box_type, animation_type, redemption_format, action_url, action_label, notify_on_open)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(partner.city_id, Number(door), title.trim(), description.trim(), terms, imageUrl, Number(partnerId), opensAt, expiresAt, maxClaims, promoCode?.trim() || null, redemptionMode, active ? 1 : 0, boxType, animationType, redemptionFormat, actionUrl, String(actionLabel).trim().slice(0, 40) || 'Перейти к партнёру', active && Date.parse(opensAt) > Date.now() ? 1 : 0);
     res.status(201).json({ id: result.lastInsertRowid });
   } catch (cause) {
     return res.status(409).json({ error: 'Для этого окошка уже заведено предложение.' });
@@ -923,7 +933,7 @@ app.post('/api/partner/offers', requirePartner, requireOrganizer, (req, res) => 
 app.patch('/api/partner/offers/:offerId', requirePartner, requireOrganizer, (req, res) => {
   const partner = res.locals.partner as Partner;
   if (partner.role !== 'organizer') return res.status(403).json({ error: 'Управлять календарём может только организатор.' });
-  const offer = db.prepare('SELECT id FROM offers WHERE id = ? AND city_id = ?').get(Number(req.params.offerId), partner.city_id);
+  const offer = db.prepare('SELECT id, opens_at, active FROM offers WHERE id = ? AND city_id = ?').get(Number(req.params.offerId), partner.city_id) as { id: number; opens_at: string; active: number } | undefined;
   if (!offer) return res.status(404).json({ error: 'Предложение не найдено.' });
   if ('partnerId' in req.body && req.body.partnerId !== null && !db.prepare("SELECT id FROM partners WHERE id = ? AND city_id = ? AND role = 'partner'").get(Number(req.body.partnerId), partner.city_id))
     return res.status(400).json({ error: 'Партнёр должен относиться к этому городу.' });
@@ -943,6 +953,11 @@ app.patch('/api/partner/offers/:offerId', requirePartner, requireOrganizer, (req
   const updates: string[] = []; const values: SQLInputValue[] = [];
   for (const [key, column] of Object.entries(fields)) if (key in req.body) { updates.push(`${column} = ?`); values.push((req.body[key] ?? null) as SQLInputValue); }
   if ('active' in req.body) { updates.push('active = ?'); values.push(req.body.active ? 1 : 0); }
+  if ('active' in req.body || 'opensAt' in req.body) {
+    const nextActive = 'active' in req.body ? Boolean(req.body.active) : Boolean(offer.active);
+    const nextOpensAt = 'opensAt' in req.body ? String(req.body.opensAt) : offer.opens_at;
+    updates.push('notify_on_open = ?'); values.push(nextActive && Date.parse(nextOpensAt) > Date.now() ? 1 : 0);
+  }
   if (!updates.length) return res.status(400).json({ error: 'Нет изменений.' });
   values.push(Number(req.params.offerId));
   db.prepare(`UPDATE offers SET ${updates.join(', ')} WHERE id = ?`).run(...values);
