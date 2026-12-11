@@ -189,6 +189,44 @@ async function migrationAndStyleScenario() {
   assert.equal(textOfferRow.redemption_format, 'text');
 }
 
+
+async function restaurantStaffScenario() {
+  const org = database.prepare("SELECT partner_id FROM offers WHERE redemption_format = 'text' LIMIT 1").get() as { partner_id: number };
+  const organizationId = org.partner_id;
+  const makeInvite = async (name: string) => request('/api/partner/invitations', adminId, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, role: 'staff', organizationId }),
+  });
+  const first = await makeInvite('Старший официант 1');
+  assert.equal(first.status, 201);
+  const firstInvite = await first.json() as { invitationUrl: string; role: string };
+  assert.equal(firstInvite.role, 'staff');
+  const firstToken = new URL(firstInvite.invitationUrl).searchParams.get('start')!.slice('invite_'.length);
+  const firstRedemption = redeemPartnerInvitation({ cityId: 'rostov', token: firstToken, telegramId: '61001', firstName: 'Официант 1' });
+  assert.equal(firstRedemption.ok, true);
+  assert.equal(firstRedemption.role, 'staff');
+  const staffAuth = await request('/api/auth/session', 61001);
+  const authData = await staffAuth.json() as { partner: { role: string; organizationId: number }; access: { redeem: boolean; organizer: boolean } };
+  assert.equal(authData.partner.role, 'staff');
+  assert.equal(authData.partner.organizationId, organizationId);
+  assert.equal(authData.access.redeem, true);
+  assert.equal(authData.access.organizer, false);
+  assert.equal((await request('/api/partner/offers', 61001)).status, 403);
+  assert.equal((await request('/api/partner/analytics', 61001)).status, 403);
+  const rosterResponse = await request(`/api/partner/organizations/${organizationId}/staff`, adminId);
+  assert.equal(rosterResponse.status, 200);
+  const roster = await rosterResponse.json() as { staff: { id: number; name: string }[] };
+  assert.equal(roster.staff.length, 1);
+  const second = await makeInvite('Старший официант 2');
+  assert.equal(second.status, 201);
+  const third = await makeInvite('Третий сотрудник');
+  assert.equal(third.status, 409);
+  const revoke = await request(`/api/partner/organizations/${organizationId}/staff/${roster.staff[0].id}`, adminId, { method: 'DELETE' });
+  assert.equal(revoke.status, 200);
+  const revokedAuth = await request('/api/auth/session', 61001);
+  assert.notEqual((await revokedAuth.json() as { kind?: string }).kind, 'partner');
+}
+
 async function authorizationScenario() {
   const partnerSession = await request('/api/auth/session', partnerId);
   const partnerAccount = await partnerSession.json() as { partner: { role: string } };
@@ -256,7 +294,7 @@ async function couponScenario() {
   assert.equal((await textInspect.json() as { valid: boolean }).valid, true);
   const textRedeem = await request('/api/partner/coupons/redeem', partnerId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: textCoupon.redemptionCode?.toLowerCase() }) });
   assert.equal(textRedeem.status, 200);
-  assert.deepEqual({ ...(database.prepare('SELECT redeemed_by, redeemed_method FROM coupons WHERE redemption_code = ?').get(textCoupon.redemptionCode) as { redeemed_by: number | null; redeemed_method: string }) }, { redeemed_by: null, redeemed_method: 'text' });
+  assert.deepEqual({ ...(database.prepare('SELECT redeemed_by, redeemed_method FROM coupons WHERE redemption_code = ?').get(textCoupon.redemptionCode) as { redeemed_by: number | null; redeemed_method: string }) }, { redeemed_by: textPartner.partner_id, redeemed_method: 'text' });
 
   const offer = database.prepare('SELECT id, partner_id FROM offers WHERE door = 2').get() as { id: number; partner_id: number };
   const first = await request(`/api/offers/${offer.id}/claim`, guestId, { method: 'POST' });
@@ -535,6 +573,7 @@ async function shutdownScenario() {
 test('API migration, admin authorization, offer styles and one-time coupon lifecycle', async () => {
   await migrationAndStyleScenario();
   await authorizationScenario();
+  await restaurantStaffScenario();
   await holidayModerationScenario();
   await couponScenario();
   await errorHandlingScenario();

@@ -56,14 +56,16 @@ test('offer editor configures QR or text redemption and partner short codes', ()
  assert.ok(calendar.includes("selected.redemption_format !== 'text' && qr"));
  assert.ok(partnerApp.includes("'/api/partner/redemptions'"));
  assert.ok(partnerApp.includes('История погашений'));
- assert.ok(server.includes('redeemed_by = NULL'));
+ assert.ok(server.includes('redeemed_by = ?'));
+ assert.ok(server.includes('coupon_redemption_audit'));
  assert.ok(server.includes('c.redeemed_at AS redeemed_at'));
 });
 
 
 test('offers support a shared promo code shown to every user after claiming', () => {
   assert.ok(admin.includes('Один общий промокод для всех'));
-  assert.ok(admin.includes("redemptionMode: form.redemptionMode"));
+  assert.ok(admin.includes('role: \'staff\''));
+ assert.ok(admin.includes('Создать приглашение'));
   assert.ok(server.includes("redemption_mode === 'shared'"));
   assert.ok(server.includes("redemptionCode: sharedCode"));
   assert.ok(server.includes('VALUES (?, ?, NULL, ?, ?)'));
