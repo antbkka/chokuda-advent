@@ -35,14 +35,15 @@ export function ThemeRuntime() {
 
 export function SnowLayer() {
   const season = useUiStore((state) => state.season);
-  const flakes = useMemo(() => Array.from({ length: 76 }, (_, index) => ({
+  const currentCity = useUiStore((state) => state.currentCity);
+  const flakes = useMemo(() => Array.from({ length: 110 }, (_, index) => ({
     left: `${(index * 67 + 13) % 97 + 1}%`, top: `${(index * 43 + 9) % 96}%`,
     delay: `${-((index * 13) % 28)}s`, duration: `${24 + ((index * 7) % 22)}s`,
-    size: `${2 + ((index * 11) % 4) * .8}px`, opacity: `${.66 + ((index * 17) % 5) * .08}`,
+    size: `${3 + ((index * 11) % 4) * 1.05}px`, opacity: `${.84 + ((index * 17) % 5) * .04}`,
     drift: `${((index * 23) % 36) - 18}px`,
   })), []);
   if (season !== 'winter') return null;
-  return <div className="snow-layer" aria-hidden="true">{flakes.map((flake, index) => <i key={index} style={{ left: flake.left, top: flake.top, animationDelay: flake.delay, animationDuration: flake.duration, width: flake.size, height: flake.size, opacity: flake.opacity, '--snow-x': flake.drift } as React.CSSProperties} />)}</div>;
+  return <div className={`snow-layer${currentCity === 'rostov' ? ' snow-layer--rostov' : ''}`} aria-hidden="true">{flakes.map((flake, index) => <i key={index} style={{ left: flake.left, top: flake.top, animationDelay: flake.delay, animationDuration: flake.duration, width: flake.size, height: flake.size, opacity: flake.opacity, '--snow-x': flake.drift } as React.CSSProperties} />)}</div>;
 }
 
 export function AppHeader({ cityId, preview = false }: { cityId: CityId; preview?: boolean }) {
