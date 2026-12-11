@@ -187,6 +187,20 @@ async function migrationAndStyleScenario() {
   const textOfferId = Number((await textOffer.json() as { id: number }).id);
   const textOfferRow = database.prepare('SELECT redemption_format FROM offers WHERE id = ?').get(textOfferId) as { redemption_format: string };
   assert.equal(textOfferRow.redemption_format, 'text');
+
+  const futureOffer = await request('/api/partner/offers', adminId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ door: 4, title: 'Секретное название подарка', description: 'Секретное описание', partnerId: partners[0].id, opensAt: '2099-12-04T00:00:00.000Z' }) });
+  assert.equal(futureOffer.status, 201);
+  const futureOfferId = Number((await futureOffer.json() as { id: number }).id);
+  assert.equal((database.prepare('SELECT notify_on_open FROM offers WHERE id = ?').get(futureOfferId) as { notify_on_open: number }).notify_on_open, 1);
+  const futureCalendarResponse = await request('/api/calendar/rostov', guestId);
+  const futureCalendar = await futureCalendarResponse.json() as { offers: { id: number; title: string; description: string; partner_name: string | null }[] };
+  const hiddenOffer = futureCalendar.offers.find((item) => item.id === futureOfferId)!;
+  assert.equal(hiddenOffer.title, '');
+  assert.equal(hiddenOffer.description, '');
+  assert.equal(hiddenOffer.partner_name, null);
+  const reschedule = await request(`/api/partner/offers/${futureOfferId}`, adminId, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ opensAt: '2020-12-04T00:00:00.000Z' }) });
+  assert.equal(reschedule.status, 200);
+  assert.equal((database.prepare('SELECT notify_on_open FROM offers WHERE id = ?').get(futureOfferId) as { notify_on_open: number }).notify_on_open, 0);
 }
 
 
