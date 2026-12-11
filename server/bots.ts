@@ -673,13 +673,18 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
   const krasnodarWelcome = async () => {
     if (!krasnodarEmojiSetLoaded) {
       krasnodarEmojiSetLoaded = true;
-      try {
-        const stickerSet = await bot.telegram.getStickerSet('WIHTLOVEBYL_by_TgEmodziBot');
-        krasnodarEmojiStickers = stickerSet.stickers
-          .filter((sticker) => sticker.custom_emoji_id)
-          .map((sticker) => ({ emoji: sticker.emoji, custom_emoji_id: sticker.custom_emoji_id }));
-      } catch (error) {
-        console.warn('Krasnodar welcome custom emoji pack could not be loaded; using standard emoji.', error);
+      const emojiPacks = ['WIHTLOVEBYL_by_TgEmodziBot', 'CHOKUDARND'];
+      const loadedPacks = await Promise.allSettled(
+        emojiPacks.map((setName) => bot.telegram.getStickerSet(setName)),
+      );
+      for (const [index, result] of loadedPacks.entries()) {
+        if (result.status === 'fulfilled') {
+          krasnodarEmojiStickers.push(...result.value.stickers
+            .filter((sticker) => sticker.custom_emoji_id)
+            .map((sticker) => ({ emoji: sticker.emoji, custom_emoji_id: sticker.custom_emoji_id })));
+        } else {
+          console.warn(`Krasnodar welcome custom emoji pack ${emojiPacks[index]} could not be loaded; continuing with other packs.`, result.reason);
+        }
       }
     }
     const emoji = (symbol: string) => {
