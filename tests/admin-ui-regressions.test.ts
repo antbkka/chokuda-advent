@@ -95,5 +95,8 @@ test('snow is pink only in Rostov and has increased visibility', () => {
  assert.ok(appShell.includes('Array.from({ length: 144 }'));
  assert.ok(appShell.includes('3.8 + ((index * 11) % 4) * 1.1'));
  assert.ok(globalStyles.includes('.snow-layer--rostov i'));
- assert.ok(globalStyles.includes('#ff83bd'));
+ assert.ok(globalStyles.includes('#ff9acb'));
+ assert.ok(globalStyles.includes('snow-layer--rostov i.is-pink'));
+ assert.ok(appShell.includes('pink: index % 5 === 0'));
+ assert.ok(appShell.includes("currentCity === 'rostov' && flake.pink"));
 });
