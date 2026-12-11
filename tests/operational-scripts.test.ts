@@ -31,7 +31,7 @@ test('backup can upload an archive and checksum to a configured external rclone 
 });
 
 test('Telegram invitation welcome message reflects the invited staff role', () => {
-  assert.ok(telegramBots.includes("redeemed.role === 'organizer' ? 'организатора' : 'партнёра'"));
+  assert.ok(telegramBots.includes("redeemed.role === 'organizer' ? 'организатора' : redeemed.role === 'staff' ? 'сотрудника заведения' : 'партнёра'"));
 });
 
 test('background delivery and collage jobs use shared database leases', () => {
