@@ -67,7 +67,7 @@ test('Telegram notification delivery uses the correct city bot and Web App desti
   registerDeliveryBot('rostov', mockBot('rostov'));
   registerDeliveryBot('krasnodar', mockBot('krasnodar'));
   const result = await deliverPendingNotifications();
-  assert.equal(result.sent, 6);
+  assert.equal(result.sent, 8);
   assert.equal(result.failed, 0);
   assert.ok(delivered.some((item) => item.city === 'rostov' && item.chatId === '501' && item.message.includes('Новогоднее пожелание')));
   assert.ok(delivered.some((item) => item.city === 'krasnodar' && item.chatId === '601'));
@@ -75,7 +75,7 @@ test('Telegram notification delivery uses the correct city bot and Web App desti
   assert.match(serialized, /rostov\/holiday/);
   assert.match(serialized, /krasnodar\/camera/);
   assert.equal((await deliverPendingNotifications()).sent, 0);
-  assert.equal((db.prepare("SELECT COUNT(*) AS count FROM notifications WHERE telegram_status = 'sent'").get() as { count: number }).count, 6);
+  assert.equal((db.prepare("SELECT COUNT(*) AS count FROM notifications WHERE telegram_status = 'sent'").get() as { count: number }).count, 8);
 });
 
 test('moderation alerts go to active city administrators, while participant wishes never go to staff', async () => {
