@@ -668,7 +668,43 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
     });
   }
   const welcome = (firstName: string) => `${firstName || 'Друг'}, вы приглашены в мир грёз и исполнения новогодних желаний`;
-  bot.start((ctx) => {
+  let krasnodarEmojiStickers: { emoji?: string; custom_emoji_id?: string }[] = [];
+  let krasnodarEmojiSetLoaded = false;
+  const krasnodarWelcome = async () => {
+    if (!krasnodarEmojiSetLoaded) {
+      krasnodarEmojiSetLoaded = true;
+      try {
+        const stickerSet = await bot.telegram.getStickerSet('WIHTLOVEBYL_by_TgEmodziBot');
+        krasnodarEmojiStickers = stickerSet.stickers
+          .filter((sticker) => sticker.custom_emoji_id)
+          .map((sticker) => ({ emoji: sticker.emoji, custom_emoji_id: sticker.custom_emoji_id }));
+      } catch (error) {
+        console.warn('Krasnodar welcome custom emoji pack could not be loaded; using standard emoji.', error);
+      }
+    }
+    const emoji = (symbol: string) => {
+      const sticker = krasnodarEmojiStickers.find((item) => item.emoji === symbol && item.custom_emoji_id);
+      return sticker?.custom_emoji_id
+        ? `<tg-emoji emoji-id="${sticker.custom_emoji_id}">${symbol}</tg-emoji>`
+        : symbol;
+    };
+    return [
+      `Добро пожаловать в новогодний адвент-календарь от ChoKuda${emoji('🎄')}`,
+      '',
+      'Мы собрали для вас подарки от разных краснодарских проектов: ресторанов, кафе, спортивных студий, пространств для досуга, красоты и не только!',
+      '',
+      `Каждый день с 13 декабря по 10 января вас ждут окошки с сюрпризами от наших партнёров: сертификаты, скидки, блюда, напитки, тренировки и другие поводы порадовать себя${emoji('🎁')}`,
+      '',
+      `Как участвовать? ${emoji('⬇️')}`,
+      `<blockquote>${emoji('🟣')}Зарегистрируйтесь в адвент-календаре.\n${emoji('🟢')}Каждый день возвращайтесь в бот и открывайте новое окошко.\n${emoji('🟣')}Забирайте подарок и посещайте новые для себя места.</blockquote>`,
+      `${emoji('💭')}Участие бесплатное${emoji('🗯️')}`,
+      '',
+      `Пусть этот декабрь и начало нового года будут полны приятных открытий и сюрпризов ${emoji('🩷')}`,
+      '',
+      `Начинаем?${emoji('✨')}`,
+    ].join('\n');
+  };
+  bot.start(async (ctx) => {
     const text = ctx.message && 'text' in ctx.message ? ctx.message.text : '';
     const payload = text.split(/\s+/, 2)[1] ?? '';
     const button = makeLaunchButton(cityId, city.mini_app_url);
@@ -685,6 +721,11 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
       const roleLabel = redeemed.role === 'organizer' ? 'организатора' : 'партнёра';
       const message = `Готово, ${redeemed.name}! Доступ ${roleLabel} в городе активирован. Откройте кабинет кнопкой ниже.`;
       return button ? ctx.reply(message, button) : ctx.reply(`${message}\n\nКалендарь скоро появится.`);
+    }
+    if (cityId === 'krasnodar') {
+      const message = await krasnodarWelcome();
+      const extra = button ? { ...button, parse_mode: 'HTML' as const } : { parse_mode: 'HTML' as const };
+      return ctx.reply(message, extra);
     }
     return button ? ctx.reply(welcome(ctx.from.first_name), button) : ctx.reply(welcome(ctx.from.first_name));
   });
