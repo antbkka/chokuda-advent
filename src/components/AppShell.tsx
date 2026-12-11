@@ -35,10 +35,10 @@ export function ThemeRuntime() {
 
 export function SnowLayer() {
   const season = useUiStore((state) => state.season);
-  const flakes = useMemo(() => Array.from({ length: 44 }, (_, index) => ({
+  const flakes = useMemo(() => Array.from({ length: 76 }, (_, index) => ({
     left: `${(index * 67 + 13) % 97 + 1}%`, top: `${(index * 43 + 9) % 96}%`,
     delay: `${-((index * 13) % 28)}s`, duration: `${24 + ((index * 7) % 22)}s`,
-    size: `${(1 + ((index * 11) % 3) * .5) * 1.1}px`, opacity: `${Math.min(.95, (.3 + ((index * 17) % 6) * .09) * 1.18)}`,
+    size: `${2 + ((index * 11) % 4) * .8}px`, opacity: `${.66 + ((index * 17) % 5) * .08}`,
     drift: `${((index * 23) % 36) - 18}px`,
   })), []);
   if (season !== 'winter') return null;

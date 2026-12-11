@@ -218,6 +218,7 @@
 
 /* ROSTOV THEME - Original appearance preserved */
 :root[data-city="rostov"] {
+  --snow: rgba(242, 160, 229, .96);
   --bg-primary: #FFF8EE;
   --bg-secondary: #FFFFFF;
   --bg-elevated: #FFFFFF;
@@ -259,6 +260,7 @@
 }
 
 :root[data-city="rostov"][data-theme="dark"] {
+  --snow: rgba(255, 174, 237, .98);
   --bg-primary: #171717;
   --bg-secondary: #242424;
   --bg-elevated: #303030;
