@@ -313,7 +313,7 @@ async function couponScenario() {
   assert.equal((await inspectUpper.json() as { valid: boolean }).valid, true);
   const redeem = await request('/api/partner/coupons/redeem', partnerId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: firstCoupon.redemptionCode }) });
   assert.equal(redeem.status, 200);
-  assert.equal((database.prepare('SELECT redeemed_by, redeemed_method FROM coupons WHERE redemption_code = ?').get(firstCoupon.redemptionCode) as { redeemed_by: number | null; redeemed_method: string }).redeemed_by, partnerId, 'redemption records the responsible partner account');
+  assert.equal((database.prepare('SELECT redeemed_by, redeemed_method FROM coupons WHERE redemption_code = ?').get(firstCoupon.redemptionCode) as { redeemed_by: number | null; redeemed_method: string }) .redeemed_by, textPartner.partner_id, 'redemption records the responsible partner account');
   assert.equal((database.prepare('SELECT redeemed_method FROM coupons WHERE redemption_code = ?').get(firstCoupon.redemptionCode) as { redeemed_method: string }).redeemed_method, 'qr');
   const repeatRedeem = await request('/api/partner/coupons/redeem', partnerId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: firstCoupon.redemptionCode }) });
   assert.equal(repeatRedeem.status, 409);
