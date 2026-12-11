@@ -333,6 +333,9 @@ if (offerSchema?.sql.includes('box_type') && !offerSchema.sql.includes("'contras
   }
 }
 
+const refreshedOfferColumns = db.prepare('PRAGMA table_info(offers)').all() as { name: string }[];
+if (!refreshedOfferColumns.some((column) => column.name === 'notify_on_open')) db.exec('ALTER TABLE offers ADD COLUMN notify_on_open INTEGER NOT NULL DEFAULT 0');
+
 const deliveryLogColumns = db.prepare('PRAGMA table_info(wish_delivery_log)').all() as { name: string }[];
 if (!deliveryLogColumns.some((column) => column.name === 'editorial_wish_id')) db.exec('ALTER TABLE wish_delivery_log ADD COLUMN editorial_wish_id INTEGER REFERENCES editorial_wishes(id) ON DELETE CASCADE');
 if (!deliveryLogColumns.some((column) => column.name === 'city_id')) {

@@ -105,6 +105,7 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
     setCalendar(data); setConfiguredDoorCount(data.doors); setOpenedDays(data.offers.filter((offer) => offer.coupon).map((offer) => offer.door));
     if (selected) { const refreshed = data.offers.find((offer) => offer.id === selected.id); if (refreshed) setSelected(refreshed); }
   };
+  useEffect(() => { if (preview || !isTelegramWebApp()) return; let active = true; const sync = async () => { if (document.visibilityState !== 'visible') return; try { const data = await api<CalendarPayload>(`/api/calendar/${cityId}`, cityId); if (!active) return; setCalendar(data); setConfiguredDoorCount(data.doors); setOpenedDays(data.offers.filter((offer) => offer.coupon).map((offer) => offer.door)); } catch { /* Retry on the next poll. */ } }; const timer = window.setInterval(() => void sync(), 30_000); return () => { active = false; window.clearInterval(timer); }; }, [cityId, preview, setOpenedDays]);
 
   const openDay = (day: number) => {
     if (openingDay !== null) return;
