@@ -723,7 +723,7 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
             : 'Ссылка приглашения недействительна или уже использована. Попросите администратора создать новую.';
         return button ? ctx.reply(message, button) : ctx.reply(message);
       }
-      const roleLabel = redeemed.role === 'organizer' ? 'организатора' : 'партнёра';
+      const roleLabel = redeemed.role === 'organizer' ? 'организатора' : redeemed.role === 'staff' ? 'сотрудника заведения' : 'партнёра';
       const message = `Готово, ${redeemed.name}! Доступ ${roleLabel} в городе активирован. Откройте кабинет кнопкой ниже.`;
       return button ? ctx.reply(message, button) : ctx.reply(`${message}\n\nКалендарь скоро появится.`);
     }

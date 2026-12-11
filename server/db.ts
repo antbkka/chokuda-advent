@@ -72,7 +72,22 @@ db.exec(`
     partner_id INTEGER REFERENCES partners(id), invited_name TEXT NOT NULL DEFAULT '',
     role TEXT NOT NULL DEFAULT 'partner' CHECK(role IN ('partner','organizer')),
     status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','used','revoked','expired')),
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, expires_at TEXT NOT NULL, used_at TEXT
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, expires_at TEXT NOT NULL, used_at TEXT,
+    organization_id INTEGER REFERENCES partners(id)
+  );
+  CREATE TABLE IF NOT EXISTS partner_staff (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    organization_id INTEGER NOT NULL REFERENCES partners(id) ON DELETE CASCADE,
+    staff_partner_id INTEGER NOT NULL UNIQUE REFERENCES partners(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE IF NOT EXISTS coupon_redemption_audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    coupon_id INTEGER NOT NULL REFERENCES coupons(id),
+    organization_id INTEGER NOT NULL REFERENCES partners(id),
+    staff_partner_id INTEGER NOT NULL REFERENCES partners(id),
+    redeemed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    method TEXT
   );
 `);
 
@@ -268,6 +283,9 @@ db.exec('CREATE INDEX IF NOT EXISTS partner_invitations_expires_at ON partner_in
 const invitationColumns = db.prepare('PRAGMA table_info(partner_invitations)').all() as { name: string }[];
 if (!invitationColumns.some((column) => column.name === 'invited_name')) db.exec("ALTER TABLE partner_invitations ADD COLUMN invited_name TEXT NOT NULL DEFAULT ''");
 if (!invitationColumns.some((column) => column.name === 'role')) db.exec("ALTER TABLE partner_invitations ADD COLUMN role TEXT NOT NULL DEFAULT 'partner'");
+if (!invitationColumns.some((column) => column.name === 'organization_id')) db.exec('ALTER TABLE partner_invitations ADD COLUMN organization_id INTEGER REFERENCES partners(id)');
+db.exec('CREATE INDEX IF NOT EXISTS partner_staff_organization ON partner_staff(organization_id, created_at)');
+db.exec('CREATE INDEX IF NOT EXISTS coupon_redemption_audit_org ON coupon_redemption_audit(organization_id, redeemed_at DESC)');
 
 const sessionColumns = db.prepare('PRAGMA table_info(sessions)').all() as { name: string }[];
 if (!sessionColumns.some((column) => column.name === 'city_id')) db.exec('ALTER TABLE sessions ADD COLUMN city_id TEXT');

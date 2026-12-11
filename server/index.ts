@@ -176,7 +176,7 @@ function calendarDoorLimit(cityId: string) {
   const setting = db.prepare('SELECT door_count FROM city_calendar_settings WHERE city_id = ?').get(cityId) as { door_count: number } | undefined;
   return Math.max(1, Math.min(31, Number(setting?.door_count ?? (cityId === 'krasnodar' ? 31 : 25))));
 }
-type Partner = { id: number; city_id: string; name: string; username: string; role: string; telegram_id?: string | null; is_superadmin?: number; active?: number; short_code?: string | null; status?: string };
+type Partner = { id: number; city_id: string; name: string; username: string; role: string; organization_id?: number | null; telegram_id?: string | null; is_superadmin?: number; active?: number; short_code?: string | null; status?: string };
 type Offer = { id: number; city_id: string; door: number; title: string; description: string; terms: string; image_url: string | null; partner_id: number | null; opens_at: string; expires_at: string | null; max_claims: number | null; active: number; box_type?: string; animation_type?: string; redemption_format?: 'qr' | 'text'; redemption_mode?: 'individual' | 'shared'; redemption_code?: string | null; promo_code?: string | null };
 type Session = { principal_type: 'user' | 'partner'; principal_id: number; city_id: string; expires_at: string };
 
@@ -312,7 +312,7 @@ function partnerHasAccess(partner: Pick<Partner, 'active' | 'status'> | undefine
 function resolveTelegramPartner(req: express.Request, res: express.Response, cityId: string, telegramUser: NonNullable<ReturnType<typeof validateTelegramInitData>>) {
   const telegramId = String(telegramUser.id);
   const isSuperadmin = configuredSuperAdmins(cityId).has(telegramId);
-  let partner = db.prepare("SELECT id, city_id, name, username, role, telegram_id, is_superadmin, active, COALESCE(status, 'active') AS status FROM partners WHERE city_id = ? AND telegram_id = ?")
+  let partner = db.prepare("SELECT p.id, p.city_id, p.name, p.username, CASE WHEN ps.staff_partner_id IS NOT NULL THEN 'staff' ELSE p.role END AS role, p.telegram_id, p.is_superadmin, p.active, COALESCE(p.status, 'active') AS status, ps.organization_id FROM partners p LEFT JOIN partner_staff ps ON ps.staff_partner_id = p.id WHERE p.city_id = ? AND p.telegram_id = ?")
     .get(cityId, telegramId) as Partner | undefined;
   if (isSuperadmin) {
     if (partner) db.prepare("UPDATE partners SET role = 'organizer', is_superadmin = 1, active = 1, status = 'active', name = ? WHERE id = ?").run(`${telegramUser.first_name || 'Главный администратор'}`, partner.id);
@@ -417,13 +417,15 @@ function requirePartner(req: express.Request, res: express.Response, next: expre
     const telegramPartner = telegramUser ? resolveTelegramPartner(req, res, cityId, telegramUser) : undefined;
     if (!telegramPartner) return res.status(403).json({ error: 'У этого Telegram-аккаунта нет доступа к кабинету.' });
     res.locals.partner = telegramPartner;
+    if (telegramPartner.role === 'staff' && !req.path.startsWith('/api/partner/coupons/')) return res.status(403).json({ error: 'Сотрудникам заведения доступна только проверка промокодов.' });
     return next();
   }
   const session = findSession(req);
   if (session?.principal_type !== 'partner' || session.city_id !== cityId) return res.status(401).json({ error: 'Откройте кабинет из Telegram или войдите в кабинет этого города.' });
-  const partner = db.prepare("SELECT id, city_id, name, username, role, telegram_id, is_superadmin, active, COALESCE(status, 'active') AS status FROM partners WHERE id = ?").get(session.principal_id) as Partner | undefined;
+  const partner = db.prepare("SELECT p.id, p.city_id, p.name, p.username, CASE WHEN ps.staff_partner_id IS NOT NULL THEN 'staff' ELSE p.role END AS role, p.telegram_id, p.is_superadmin, p.active, COALESCE(p.status, 'active') AS status, ps.organization_id FROM partners p LEFT JOIN partner_staff ps ON ps.staff_partner_id = p.id WHERE p.id = ?").get(session.principal_id) as Partner | undefined;
   if (!partnerHasAccess(partner)) return res.status(401).json({ error: 'Доступ отключён.' });
   res.locals.partner = partner;
+  if (partner?.role === 'staff' && !req.path.startsWith('/api/partner/coupons/')) return res.status(403).json({ error: 'Сотрудникам заведения доступна только проверка промокодов.' });
   next();
 }
 
@@ -441,7 +443,10 @@ app.get('/api/auth/session', (req, res) => {
       const telegramUser = validateTelegramInitData(req);
       if (!telegramUser) return res.status(401).json({ error: 'Не удалось проверить данные Telegram. Откройте Mini App из бота.' });
       const telegramPartner = resolveTelegramPartner(req, res, cityId, telegramUser);
-      if (telegramPartner) return res.json({ authenticated: true, kind: 'partner', cityId, access: { calendar: true, partner: true, organizer: telegramPartner.role === 'organizer', superadmin: Boolean(telegramPartner.is_superadmin) }, partner: { id: telegramPartner.id, cityId, name: telegramPartner.name, role: telegramPartner.role, isSuperadmin: Boolean(telegramPartner.is_superadmin), photoUrl: telegramUser.photo_url ?? null } });
+      if (telegramPartner) {
+        const organization = telegramPartner.organization_id ? db.prepare('SELECT name FROM partners WHERE id = ?').get(telegramPartner.organization_id) as { name: string } | undefined : undefined;
+        return res.json({ authenticated: true, kind: 'partner', cityId, access: { calendar: true, partner: telegramPartner.role === 'partner', organizer: telegramPartner.role === 'organizer', superadmin: Boolean(telegramPartner.is_superadmin), redeem: telegramPartner.role === 'staff' || telegramPartner.role === 'partner' }, partner: { id: telegramPartner.id, cityId, name: telegramPartner.name, role: telegramPartner.role, isSuperadmin: Boolean(telegramPartner.is_superadmin), organizationId: telegramPartner.organization_id ?? null, organizationName: organization?.name ?? null, photoUrl: telegramUser.photo_url ?? null } });
+      }
       const user = resolveTelegramUser(req, res, cityId, telegramUser)!;
       return res.json({ authenticated: true, kind: 'user', cityId, access: { calendar: true, partner: false, organizer: false, superadmin: false }, user: { id: user.id, name: user.first_name, photoUrl: telegramUser.photo_url ?? null } });
     }
@@ -452,8 +457,11 @@ app.get('/api/auth/session', (req, res) => {
     const user = db.prepare('SELECT id, first_name FROM users WHERE id = ?').get(session.principal_id) as { id: number; first_name: string } | undefined;
     if (user) return res.json({ authenticated: true, kind: 'user', cityId: session.city_id, access: { calendar: true, partner: false, organizer: false, superadmin: false }, user: { id: user.id, name: user.first_name, photoUrl: null } });
   } else {
-    const partner = db.prepare("SELECT id, city_id, name, role, is_superadmin, active, COALESCE(status, 'active') AS status FROM partners WHERE id = ?").get(session.principal_id) as (Partner & { city_id: string }) | undefined;
-    if (partner && partner.city_id === session.city_id && partnerHasAccess(partner)) return res.json({ authenticated: true, kind: 'partner', cityId: session.city_id, access: { calendar: true, partner: true, organizer: partner.role === 'organizer', superadmin: Boolean(partner.is_superadmin) }, partner: { id: partner.id, cityId: partner.city_id, name: partner.name, role: partner.role, isSuperadmin: Boolean(partner.is_superadmin), photoUrl: null } });
+    const partner = db.prepare("SELECT p.id, p.city_id, p.name, CASE WHEN ps.staff_partner_id IS NOT NULL THEN 'staff' ELSE p.role END AS role, p.is_superadmin, p.active, COALESCE(p.status, 'active') AS status, ps.organization_id FROM partners p LEFT JOIN partner_staff ps ON ps.staff_partner_id = p.id WHERE p.id = ?").get(session.principal_id) as (Partner & { city_id: string }) | undefined;
+    if (partner && partner.city_id === session.city_id && partnerHasAccess(partner)) {
+      const organization = partner.organization_id ? db.prepare('SELECT name FROM partners WHERE id = ?').get(partner.organization_id) as { name: string } | undefined : undefined;
+      return res.json({ authenticated: true, kind: 'partner', cityId: session.city_id, access: { calendar: true, partner: partner.role === 'partner', organizer: partner.role === 'organizer', superadmin: Boolean(partner.is_superadmin), redeem: partner.role === 'staff' || partner.role === 'partner' }, partner: { id: partner.id, cityId: partner.city_id, name: partner.name, role: partner.role, isSuperadmin: Boolean(partner.is_superadmin), organizationId: partner.organization_id ?? null, organizationName: organization?.name ?? null, photoUrl: null } });
+    }
   }
   return res.json({ authenticated: false });
 });
@@ -673,10 +681,12 @@ app.post('/api/partner/coupons/inspect', requirePartner, (req, res) => {
   const rawCode = String(req.body?.code ?? '').trim();
   const code = rawCode.toUpperCase();
   const partner = res.locals.partner as Partner;
-  const row = db.prepare(`SELECT c.public_id, c.redemption_code, c.status, o.title, o.terms, o.expires_at, p.name AS partner_name
+  const organizationId = partner.role === 'staff' ? partner.organization_id : partner.id;
+  if (!organizationId) return res.status(403).json({ error: 'Сотрудник не привязан к заведению.' });
+  const row = db.prepare(`SELECT c.id AS coupon_id, c.public_id, c.redemption_code, c.status, o.title, o.terms, o.expires_at, p.name AS partner_name
     FROM coupons c JOIN offers o ON o.id = c.offer_id LEFT JOIN partners p ON p.id = o.partner_id
-    WHERE (lower(c.public_id) = lower(?) OR c.redemption_code = ?) AND o.city_id = ? AND (o.partner_id = ? OR ? = 'organizer')`)
-    .get(rawCode, code, partner.city_id, partner.id, partner.role) as { public_id: string; redemption_code?: string | null; status: string; title: string; terms: string; expires_at: string | null; partner_name: string | null } | undefined;
+    WHERE (lower(c.public_id) = lower(?) OR c.redemption_code = ?) AND o.city_id = ? AND o.partner_id = ?`)
+    .get(rawCode, code, partner.city_id, organizationId) as { coupon_id: number; public_id: string; redemption_code?: string | null; status: string; title: string; terms: string; expires_at: string | null; partner_name: string | null } | undefined;
   if (!row) return res.status(404).json({ valid: false, error: 'Код не найден для вашей организации.' });
   const expired = row.expires_at && Date.now() > Date.parse(row.expires_at);
   res.json({ valid: row.status === 'active' && !expired, status: expired ? 'expired' : row.status, offer: { title: row.title, terms: row.terms, partner: row.partner_name } });
@@ -686,13 +696,19 @@ app.post('/api/partner/coupons/redeem', requirePartner, (req, res) => {
   const rawCode = String(req.body?.code ?? '').trim();
   const code = rawCode.toUpperCase();
   const partner = res.locals.partner as Partner;
-  // A conditional write makes the redemption atomic: only one simultaneous request can win.
-  const result = db.prepare(`UPDATE coupons SET status = 'redeemed', redeemed_at = CURRENT_TIMESTAMP, redeemed_by = NULL,
+  const organizationId = partner.role === 'staff' ? partner.organization_id : partner.id;
+  if (!organizationId) return res.status(403).json({ error: 'Сотрудник не привязан к заведению.' });
+  // Conditional update serializes simultaneous redemption attempts.
+  const result = db.prepare(`UPDATE coupons SET status = 'redeemed', redeemed_at = CURRENT_TIMESTAMP, redeemed_by = ?,
       redeemed_method = (SELECT redemption_format FROM offers WHERE offers.id = coupons.offer_id)
       WHERE (lower(public_id) = lower(?) OR redemption_code = ?) AND status = 'active' AND offer_id IN
-      (SELECT id FROM offers WHERE city_id = ? AND (partner_id = ? OR ? = 'organizer')
+      (SELECT id FROM offers WHERE city_id = ? AND partner_id = ?
         AND (expires_at IS NULL OR julianday(expires_at) >= julianday('now')))`)
-    .run(rawCode, code, partner.city_id, partner.id, partner.role);
+    .run(partner.id, rawCode, code, partner.city_id, organizationId);
+  if (result.changes === 1) {
+    const coupon = db.prepare('SELECT id FROM coupons WHERE (lower(public_id) = lower(?) OR redemption_code = ?)').get(rawCode, code) as { id: number } | undefined;
+    if (coupon) db.prepare('INSERT INTO coupon_redemption_audit(coupon_id, organization_id, staff_partner_id, method) VALUES (?, ?, ?, (SELECT redemption_format FROM offers JOIN coupons ON coupons.offer_id = offers.id WHERE coupons.id = ?))').run(coupon.id, organizationId, partner.id, coupon.id);
+  }
   if (result.changes !== 1) return res.status(409).json({ redeemed: false, error: 'Код уже использован или недействителен.' });
   res.json({ redeemed: true });
 });
@@ -831,28 +847,50 @@ app.post('/api/partner/invitations', requirePartner, requireOrganizer, (req, res
   const admin = res.locals.partner as Partner;
   const name = String(req.body?.name ?? '').trim();
   const role = String(req.body?.role ?? 'partner');
+  const organizationId = Number(req.body?.organizationId ?? 0);
   if (name.length < 2 || name.length > 80) return res.status(400).json({ error: 'Имя должно содержать от 2 до 80 символов.' });
-  if (!['partner', 'organizer'].includes(role)) return res.status(400).json({ error: 'Недопустимая роль приглашения.' });
+  if (!['partner', 'organizer', 'staff'].includes(role)) return res.status(400).json({ error: 'Недопустимая роль приглашения.' });
   if (role === 'organizer' && !admin.is_superadmin) return res.status(403).json({ error: 'Приглашать администраторов может только главный администратор.' });
+  if (role === 'staff') {
+    const organization = db.prepare("SELECT id FROM partners WHERE id = ? AND city_id = ? AND role = 'partner' AND active = 1")
+      .get(organizationId, admin.city_id) as { id: number } | undefined;
+    if (!organization) return res.status(400).json({ error: 'Выберите заведение из списка.' });
+    const usage = db.prepare(`SELECT
+      (SELECT COUNT(*) FROM partner_staff WHERE organization_id = ?) +
+      (SELECT COUNT(*) FROM partner_invitations WHERE organization_id = ? AND status = 'pending' AND expires_at > datetime('now')) AS count`)
+      .get(organizationId, organizationId) as { count: number };
+    if (usage.count >= 2) return res.status(409).json({ error: 'Для заведения уже созданы два доступа сотрудникам.' });
+  }
   const city = db.prepare('SELECT bot_username FROM cities WHERE id = ?').get(admin.city_id) as { bot_username: string | null } | undefined;
   if (!city?.bot_username) return res.status(503).json({ error: 'Не удалось определить username городского бота. Проверьте подключение бота и повторите попытку.' });
-  const invite = createPartnerInvitation({ cityId: admin.city_id, createdBy: admin.id, name, role: role as 'partner' | 'organizer', lifetimeHours: 24 });
+  const invite = createPartnerInvitation({ cityId: admin.city_id, createdBy: admin.id, name, role: role === 'organizer' ? 'organizer' : 'partner', organizationId: role === 'staff' ? organizationId : null, lifetimeHours: 24 });
   const startPayload = `invite_${invite.token}`;
   const invitationUrl = `https://t.me/${city.bot_username}?start=${startPayload}`;
   res.status(201).json({ invitationUrl, expiresAt: invite.expiresAt, role });
 });
 
-app.delete('/api/partner/staff/:staffId', requirePartner, requireOrganizer, (req, res) => {
+app.get('/api/partner/organizations/:organizationId/staff', requirePartner, requireOrganizer, (req, res) => {
   const admin = res.locals.partner as Partner;
-  const staff = db.prepare('SELECT id, city_id, role, is_superadmin FROM partners WHERE id = ? AND city_id = ? AND active = 1').get(Number(req.params.staffId), admin.city_id) as { id: number; city_id: string; role: string; is_superadmin: number } | undefined;
-  if (!staff) return res.status(404).json({ error: 'Сотрудник не найден.' });
-  if (staff.is_superadmin) return res.status(403).json({ error: 'Главного администратора нельзя удалить.' });
-  if (staff.role === 'organizer' && !admin.is_superadmin) return res.status(403).json({ error: 'Удалять администраторов может только главный администратор.' });
-  db.prepare('UPDATE partners SET active = 0 WHERE id = ?').run(staff.id);
-  db.prepare('UPDATE offers SET active = 0 WHERE partner_id = ? AND city_id = ?').run(staff.id, admin.city_id);
-  db.prepare("DELETE FROM sessions WHERE principal_type = 'partner' AND principal_id = ? AND city_id = ?").run(staff.id, admin.city_id);
+  const organizationId = Number(req.params.organizationId);
+  const organization = db.prepare("SELECT id, name FROM partners WHERE id = ? AND city_id = ? AND role = 'partner' AND active = 1").get(organizationId, admin.city_id) as { id: number; name: string } | undefined;
+  if (!organization) return res.status(404).json({ error: 'Заведение не найдено.' });
+  const staff = db.prepare("SELECT p.id, p.name, p.telegram_id, p.active, ps.created_at FROM partner_staff ps JOIN partners p ON p.id = ps.staff_partner_id WHERE ps.organization_id = ? ORDER BY ps.created_at").all(organizationId);
+  const audit = db.prepare("SELECT a.id, a.staff_partner_id, p.name AS staff_name, a.redeemed_at, a.method, c.redemption_code, o.title AS offer_title FROM coupon_redemption_audit a JOIN partners p ON p.id = a.staff_partner_id JOIN coupons c ON c.id = a.coupon_id JOIN offers o ON o.id = c.offer_id WHERE a.organization_id = ? ORDER BY a.redeemed_at DESC LIMIT 100").all(organizationId);
+  res.json({ organization, staff, audit });
+});
+app.delete('/api/partner/organizations/:organizationId/staff/:staffId', requirePartner, requireOrganizer, (req, res) => {
+  const admin = res.locals.partner as Partner;
+  const organizationId = Number(req.params.organizationId);
+  const staffId = Number(req.params.staffId);
+  const staff = db.prepare("SELECT p.id FROM partner_staff ps JOIN partners p ON p.id = ps.staff_partner_id WHERE ps.organization_id = ? AND p.id = ? AND p.city_id = ? AND p.active = 1").get(organizationId, staffId, admin.city_id) as { id: number } | undefined;
+  if (!staff) return res.status(404).json({ error: 'Сотрудник заведения не найден.' });
+  db.prepare('DELETE FROM partner_staff WHERE staff_partner_id = ? AND organization_id = ?').run(staffId, organizationId);
+  db.prepare("UPDATE partners SET active = 0 WHERE id = ?").run(staffId);
+  db.prepare("DELETE FROM sessions WHERE principal_type = 'partner' AND principal_id = ? AND city_id = ?").run(staffId, admin.city_id);
   res.json({ removed: true });
 });
+
+
 
 app.post('/api/partner/partners', requirePartner, requireOrganizer, (_req, res) => {
   res.status(410).json({ error: 'Добавление сотрудников по логину и паролю отключено. Создайте одноразовую ссылку-приглашение.' });
