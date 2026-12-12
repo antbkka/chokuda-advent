@@ -100,3 +100,17 @@ test('snow is pink only in Rostov and has increased visibility', () => {
  assert.ok(appShell.includes('pink: index % 5 === 0'));
  assert.ok(appShell.includes("currentCity === 'rostov' && flake.pink"));
 });
+
+
+test('offer and holiday-task scheduling consistently uses Moscow time', () => {
+ assert.ok(admin.includes("new Date(`${value}:00+03:00`)"));
+ assert.ok(admin.includes('moscowDateTimeInput(task.opens_at)'));
+ assert.ok(admin.includes('moscowDateTimeToIso(holidayTaskForm.opensAt)'));
+ assert.ok(admin.includes("timeZone: 'Europe/Moscow'"));
+});
+
+test('mobile calendar titles wrap at word boundaries instead of breaking every word', () => {
+ const pages = readFileSync(new URL('../src/styles/pages.css', import.meta.url), 'utf8');
+ assert.match(pages, /\.day-tile__title\s*\{[^}]*overflow-wrap:\s*break-word/);
+ assert.match(pages, /\.day-tile__title\s*\{[^}]*word-break:\s*normal/);
+});
