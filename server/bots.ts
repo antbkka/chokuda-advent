@@ -716,7 +716,7 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
       `<i>Пусть этот декабрь и начало нового года будут полны приятных открытий и сюрпризов</i>${emoji('🩷')}`,
       '',
       'Начинаем?✨',
-    ].join('\\n').replaceAll('\\\\n', '\\n');
+    ].join('\n');
   };
   bot.start(async (ctx) => {
     const text = ctx.message && 'text' in ctx.message ? ctx.message.text : '';
