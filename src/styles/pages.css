@@ -409,3 +409,9 @@
 
 .welcome-dialog__poster { display: block; width: calc(100% + 36px); max-width: none; height: auto; max-height: 34dvh; margin: -18px -18px 0; object-fit: contain; border-radius: 14px; }
 @media (max-width: 639px) { .welcome-dialog__poster { width: calc(100% + 36px); max-height: 31dvh; margin: -18px -18px 0; } }
+
+/* Keep long gift names readable on narrow calendar tiles without splitting ordinary words. */
+@media (max-width: 767px) {
+  .day-tile__title { min-width: 0; font-size: clamp(8px, 2.1vw, 10px); line-height: 1.2; overflow-wrap: break-word; word-break: normal; -webkit-line-clamp: 2; }
+  .offer-admin-card__title { width: 100%; min-width: 0; overflow-wrap: break-word; word-break: normal; }
+}
