@@ -669,48 +669,22 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
     });
   }
   const welcome = (firstName: string) => `${firstName || 'Друг'}, вы приглашены в мир грёз и исполнения новогодних желаний`;
-  let krasnodarEmojiStickers: { emoji?: string; custom_emoji_id?: string }[] = [];
-  let krasnodarEmojiSetLoaded = false;
-  const krasnodarWelcome = async () => {
-    if (!krasnodarEmojiSetLoaded) {
-      krasnodarEmojiSetLoaded = true;
-      const emojiPacks = ['WIHTLOVEBYL_by_TgEmodziBot', 'CHOKUDARND'];
-      const loadedPacks = await Promise.allSettled(
-        emojiPacks.map((setName) => bot.telegram.getStickerSet(setName)),
-      );
-      for (const [index, result] of loadedPacks.entries()) {
-        if (result.status === 'fulfilled') {
-          krasnodarEmojiStickers.push(...result.value.stickers
-            .filter((sticker) => sticker.custom_emoji_id)
-            .map((sticker) => ({ emoji: sticker.emoji, custom_emoji_id: sticker.custom_emoji_id })));
-        } else {
-          console.warn(`Krasnodar welcome custom emoji pack ${emojiPacks[index]} could not be loaded; continuing with other packs.`, result.reason);
-        }
-      }
-    }
-    const emoji = (symbol: string) => {
-      const sticker = krasnodarEmojiStickers.find((item) => item.emoji === symbol && item.custom_emoji_id);
-      return sticker?.custom_emoji_id
-        ? `<tg-emoji emoji-id="${sticker.custom_emoji_id}">${symbol}</tg-emoji>`
-        : symbol;
-    };
-    return [
-      `<b>Добро пожаловать в новогодний адвент-календарь от ChoKuda</b>${emoji('🎄')}`,
-      '',
-      'Мы собрали для вас подарки от разных краснодарских проектов: ресторанов, кафе, спортивных студий, пространств для досуга, красоты и не только!',
-      '',
-      `Каждый день с <b>13 декабря по 7 января</b> вас ждут окошки с сюрпризами от наших партнёров: сертификаты, скидки, блюда, напитки, тренировки и другие поводы порадовать себя ${emoji('🎁')}`,
-      '',
-      `Как участвовать?${emoji('⬇️')}`,
-      `<blockquote>${emoji('🟣')}Зарегистрируйтесь в адвент-календаре.\n${emoji('🟢')}Каждый день возвращайтесь в бот и открывайте новое окошко.\n${emoji('🟣')}Забирайте подарок и посещайте новые для себя места.</blockquote>`,
-      '',
-      `${emoji('💭')}Участие бесплатное${emoji('🗯️')}`,
-      '',
-      `<i>Пусть этот декабрь и начало нового года будут полны приятных открытий и сюрпризов</i>${emoji('🩷')}`,
-      '',
-      'Начинаем?✨',
-    ].join('\n');
-  };
+  const krasnodarWelcome = () => [
+    '<b>Добро пожаловать в новогодний адвент-календарь от ChoKuda</b>🎄',
+    '',
+    'Мы собрали для вас подарки от разных краснодарских проектов: ресторанов, кафе, спортивных студий, пространств для досуга, красоты и не только!',
+    '',
+    'Каждый день с <b>13 декабря по 7 января</b> вас ждут окошки с сюрпризами от наших партнёров: сертификаты, скидки, блюда, напитки, тренировки и другие поводы порадовать себя 🎁',
+    '',
+    'Как участвовать?⬇️',
+    '<blockquote>🟣Зарегистрируйтесь в адвент-календаре.\\n🟢Каждый день возвращайтесь в бот и открывайте новое окошко.\\n🟣Забирайте подарок и посещайте новые для себя места.</blockquote>',
+    '',
+    '💭Участие бесплатное🗯️',
+    '',
+    '<i>Пусть этот декабрь и начало нового года будут полны приятных открытий и сюрпризов</i>🩷',
+    '',
+    'Начинаем?✨',
+  ].join('\\n');
   bot.start(async (ctx) => {
     const text = ctx.message && 'text' in ctx.message ? ctx.message.text : '';
     const payload = text.split(/\s+/, 2)[1] ?? '';
@@ -730,11 +704,18 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
       return button ? ctx.reply(message, button) : ctx.reply(`${message}\n\nКалендарь скоро появится.`);
     }
     if (cityId === 'krasnodar') {
-      const message = await krasnodarWelcome();
+      const message = krasnodarWelcome();
       const extra = button ? { ...button, caption: message, parse_mode: 'HTML' as const } : { caption: message, parse_mode: 'HTML' as const };
       const welcomeImage = resolve('./assets/krasnodar-welcome.jpg');
-      if (existsSync(welcomeImage)) return ctx.replyWithPhoto({ source: readFileSync(welcomeImage), filename: 'chokuda-new-year-advent.jpg' }, extra);
-      console.error('Krasnodar welcome image is missing; sending text-only fallback.');
+      if (existsSync(welcomeImage)) {
+        try {
+          return await ctx.replyWithPhoto({ source: readFileSync(welcomeImage), filename: 'chokuda-new-year-advent.jpg' }, extra);
+        } catch (error) {
+          console.error('Krasnodar welcome photo delivery failed; sending text-only fallback.', error);
+        }
+      } else {
+        console.error('Krasnodar welcome image is missing; sending text-only fallback.');
+      }
       return ctx.reply(message, button ? { ...button, parse_mode: 'HTML' as const } : { parse_mode: 'HTML' as const });
     }
     return button ? ctx.reply(welcome(ctx.from.first_name), button) : ctx.reply(welcome(ctx.from.first_name));
