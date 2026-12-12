@@ -406,3 +406,6 @@
 .welcome-dialog__button { width: min(100%, 310px); min-height: 54px; border-radius: 999px; font-size: 15px; }
 @media (max-width: 639px) { .ui-dialog.welcome-dialog { bottom: auto !important; top: 50% !important; left: 50% !important; right: auto !important; width: calc(100vw - 28px) !important; max-width: 480px !important; max-height: 90dvh; transform: translate(-50%, -50%); border-radius: 24px; padding: 18px; animation: dialog-in 220ms ease both; } }
 @media (prefers-reduced-motion: reduce) { .welcome-dialog__spark { box-shadow: none; } }
+
+.welcome-dialog__poster { display: block; width: calc(100% + 36px); max-width: none; height: auto; max-height: 34dvh; margin: -18px -18px 0; object-fit: contain; border-radius: 14px; }
+@media (max-width: 639px) { .welcome-dialog__poster { width: calc(100% + 36px); max-height: 31dvh; margin: -18px -18px 0; } }
