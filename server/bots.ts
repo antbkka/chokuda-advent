@@ -731,8 +731,11 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
     }
     if (cityId === 'krasnodar') {
       const message = await krasnodarWelcome();
-      const extra = button ? { ...button, parse_mode: 'HTML' as const } : { parse_mode: 'HTML' as const };
-      return ctx.reply(message, extra);
+      const extra = button ? { ...button, caption: message, parse_mode: 'HTML' as const } : { caption: message, parse_mode: 'HTML' as const };
+      const welcomeImage = resolve('./assets/krasnodar-welcome.jpg');
+      if (existsSync(welcomeImage)) return ctx.replyWithPhoto({ source: readFileSync(welcomeImage), filename: 'chokuda-new-year-advent.jpg' }, extra);
+      console.error('Krasnodar welcome image is missing; sending text-only fallback.');
+      return ctx.reply(message, button ? { ...button, parse_mode: 'HTML' as const } : { parse_mode: 'HTML' as const });
     }
     return button ? ctx.reply(welcome(ctx.from.first_name), button) : ctx.reply(welcome(ctx.from.first_name));
   });

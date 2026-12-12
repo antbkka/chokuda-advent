@@ -114,3 +114,15 @@ test('mobile calendar titles wrap at word boundaries instead of breaking every w
  assert.match(pages, /\.day-tile__title\s*\{[^}]*overflow-wrap:\s*break-word/);
  assert.match(pages, /\.day-tile__title\s*\{[^}]*word-break:\s*normal/);
 });
+
+
+test('Krasnodar /start sends the welcome artwork with the welcome caption and launch button', () => {
+ const bots = readFileSync(new URL('../server/bots.ts', import.meta.url), 'utf8');
+ assert.ok(bots.includes("ctx.replyWithPhoto({ source: readFileSync(welcomeImage), filename: 'chokuda-new-year-advent.jpg' }, extra)"));
+ assert.ok(bots.includes("caption: message, parse_mode: 'HTML' as const"));
+});
+
+test('admin offer listing returns redemption_mode so shared promo selection survives reopening an offer', () => {
+ const offersQuery = server.slice(server.indexOf("app.get('/api/partner/offers'"), server.indexOf("app.get('/api/partner/redemptions'"));
+ assert.match(offersQuery, /o\\.redemption_format, o\\.redemption_mode/);
+});
