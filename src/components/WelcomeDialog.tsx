@@ -28,7 +28,6 @@ export function WelcomeDialog({ cityId, open, onClose, userName }: WelcomeDialog
   return (
     <Modal open={open} onOpenChange={(nextOpen) => { if (!nextOpen) onClose(); }} title="CHOKUDA · АДВЕНТ" className="welcome-dialog">
       <div className="welcome-dialog__card">
-        {cityId === 'krasnodar' && <img className="welcome-dialog__poster" src="/images/krasnodar-welcome.jpg" alt="Новогодний адвент-календарь ChoKuda в Краснодаре, с 13 декабря по 7 января" />}
         <span className="welcome-dialog__spark" aria-hidden="true"><Snowflake size={27} strokeWidth={1.5} /></span>
         <span className="welcome-dialog__eyebrow">{content.eyebrow} · ПРИГЛАШЕНИЕ</span>
         <h2 className="welcome-dialog__title">{firstName ? <>{firstName}, <span>добро пожаловать!</span></> : content.title}</h2>
