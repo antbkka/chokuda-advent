@@ -126,3 +126,13 @@ test('admin offer listing returns redemption_mode so shared promo selection surv
  const offersQuery = server.slice(server.indexOf("app.get('/api/partner/offers'"), server.indexOf("app.get('/api/partner/redemptions'"));
  assert.match(offersQuery, /o\.redemption_format, o\.redemption_mode/);
 });
+
+
+test('Krasnodar /start does not wait for remote sticker-set requests and falls back when photo delivery fails', () => {
+ const bots = readFileSync(new URL('../server/bots.ts', import.meta.url), 'utf8');
+ const welcome = bots.slice(bots.indexOf('const krasnodarWelcome ='), bots.indexOf("bot.start(async (ctx) =>"));
+ assert.ok(welcome.includes('const krasnodarWelcome = () =>'));
+ assert.doesNotMatch(welcome, /getStickerSet|Promise\.allSettled/);
+ assert.match(bots, /try \{\s*return await ctx\.replyWithPhoto/);
+ assert.match(bots, /Krasnodar welcome photo delivery failed; sending text-only fallback/);
+});
