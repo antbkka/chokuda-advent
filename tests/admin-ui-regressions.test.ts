@@ -124,5 +124,5 @@ test('Krasnodar /start sends the welcome artwork with the welcome caption and la
 
 test('admin offer listing returns redemption_mode so shared promo selection survives reopening an offer', () => {
  const offersQuery = server.slice(server.indexOf("app.get('/api/partner/offers'"), server.indexOf("app.get('/api/partner/redemptions'"));
- assert.match(offersQuery, /o\\.redemption_format, o\\.redemption_mode/);
+ assert.match(offersQuery, /o\.redemption_format, o\.redemption_mode/);
 });
