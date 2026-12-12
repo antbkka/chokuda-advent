@@ -24,6 +24,7 @@ COPY --from=build --chown=node:node /app/dist-server ./dist-server
 COPY --from=build --chown=node:node /app/server/templates/collage ./server/templates/collage
 COPY --from=build --chown=node:node /app/public/fonts ./public/fonts
 COPY --from=build --chown=node:node /app/assets/collage ./assets/collage
+COPY --from=build --chown=node:node /app/assets/krasnodar-welcome.jpg ./assets/krasnodar-welcome.jpg
 COPY --from=build /app/public/fonts/unbounded-cyrillic.ttf /usr/local/share/fonts/chokuda/
 COPY --from=build /app/public/fonts/manrope-cyrillic.ttf /usr/local/share/fonts/chokuda/
 RUN fc-cache -f /usr/local/share/fonts/chokuda && mkdir -p /app/data/photos /app/data/uploads && chown -R node:node /app
