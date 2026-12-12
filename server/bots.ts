@@ -673,20 +673,35 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
   let krasnodarEmojiLoad: Promise<void> | undefined;
   const loadKrasnodarEmojiStickers = () => {
     if (!krasnodarEmojiLoad) {
+      const emojiPacks = ['WIHTLOVEBYL_by_TgEmodziBot', 'CHOKUDARND'];
       krasnodarEmojiLoad = (async () => {
-        const emojiPacks = ['WIHTLOVEBYL_by_TgEmodziBot', 'CHOKUDARND'];
-        const loadedPacks = await Promise.allSettled(emojiPacks.map((setName) => bot.telegram.getStickerSet(setName)));
-        for (const [index, result] of loadedPacks.entries()) {
-          if (result.status === 'fulfilled') {
-            krasnodarEmojiStickers.push(...result.value.stickers
-              .filter((sticker) => sticker.custom_emoji_id)
-              .map((sticker) => ({ emoji: sticker.emoji, custom_emoji_id: sticker.custom_emoji_id })));
-          } else {
-            console.error(`Krasnodar premium emoji pack ${emojiPacks[index]} failed to load.`, result.reason);
+        krasnodarEmojiStickers = [];
+        let timeout: ReturnType<typeof setTimeout> | undefined;
+        try {
+          const timeoutPromise = new Promise<never>((_, reject) => {
+            timeout = setTimeout(() => reject(new Error('Timed out loading Krasnodar premium emoji packs')), 8000);
+            timeout.unref?.();
+          });
+          const loadPromise = Promise.allSettled(emojiPacks.map((setName) => bot.telegram.getStickerSet(setName)));
+          const loadedPacks = await Promise.race([loadPromise, timeoutPromise]);
+          for (const [index, result] of loadedPacks.entries()) {
+            if (result.status === 'fulfilled') {
+              krasnodarEmojiStickers.push(...result.value.stickers
+                .filter((sticker) => sticker.custom_emoji_id)
+                .map((sticker) => ({ emoji: sticker.emoji, custom_emoji_id: sticker.custom_emoji_id })));
+            } else {
+              console.error(`Krasnodar premium emoji pack ${emojiPacks[index]} failed to load.`, result.reason);
+            }
           }
+          if (!krasnodarEmojiStickers.length) throw new Error('Krasnodar premium emoji packs returned no custom emoji IDs');
+        } finally {
+          if (timeout) clearTimeout(timeout);
         }
-        if (!krasnodarEmojiStickers.length) throw new Error('Krasnodar premium emoji packs returned no custom emoji IDs');
-      })();
+      })().catch((error: unknown) => {
+        krasnodarEmojiLoad = undefined;
+        krasnodarEmojiStickers = [];
+        throw error;
+      });
     }
     return krasnodarEmojiLoad;
   };
@@ -737,8 +752,14 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
       return button ? ctx.reply(message, button) : ctx.reply(`${message}\n\nКалендарь скоро появится.`);
     }
     if (cityId === 'krasnodar') {
-      try { await loadKrasnodarEmojiStickers(); } catch (error) { console.error('Cannot send Krasnodar /start without required premium emojis.', error); return ctx.reply('Не удалось загрузить оформление приветствия. Попробуйте ещё раз через минуту.'); }
-      const message = krasnodarWelcome();
+      let message: string;
+      try {
+        await loadKrasnodarEmojiStickers();
+        message = krasnodarWelcome();
+      } catch (error) {
+        console.error('Cannot build Krasnodar /start with required premium emojis.', error);
+        return ctx.reply('Сейчас не удалось загрузить Premium Emoji для приветствия. Отправьте /start ещё раз через несколько секунд.');
+      }
       const extra = button ? { ...button, caption: message, parse_mode: 'HTML' as const } : { caption: message, parse_mode: 'HTML' as const };
       const welcomeImage = resolve('./assets/krasnodar-welcome.jpg');
       if (existsSync(welcomeImage)) {
