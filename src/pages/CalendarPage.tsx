@@ -12,6 +12,13 @@ import { isTelegramWebApp } from '../lib/telegram';
 import { BottomSheet, Button, Card, Chip, EmptyState, ProgressBar, SkeletonLoader, useToast } from '../components/ui';
 import { WelcomeDialog } from '../components/WelcomeDialog';
 
+const russianNumberWords = ['ноль', 'один', 'два', 'три', 'четыре', 'пять', 'шесть', 'семь', 'восемь', 'девять', 'десять', 'одиннадцать', 'двенадцать', 'тринадцать', 'четырнадцать', 'пятнадцать', 'шестнадцать', 'семнадцать', 'восемнадцать', 'девятнадцать'];
+function russianDays(count: number) {
+  const word = count < 20 ? russianNumberWords[count] : count < 30 ? (count === 20 ? 'двадцать' : 'двадцать ' + russianNumberWords[count - 20]) : count === 30 ? 'тридцать' : 'тридцать один';
+  const unit = count % 10 === 1 && count % 100 !== 11 ? 'день' : count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14) ? 'дня' : 'дней';
+  return `${word[0].toUpperCase() + word.slice(1)} ${unit}`;
+}
+
 type CouponResponse = { id: string; qr: string | null; redemptionCode?: string | null; redemptionFormat?: 'qr' | 'text'; shared?: boolean };
 
 export default function CalendarPage({ cityId, preview = false, previewData }: { cityId: CityId; preview?: boolean; previewData?: { city: CalendarPayload['city']; doors?: number; offers: CalendarOffer[] } }) {
@@ -34,7 +41,10 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
   const [qr, setQr] = useState<string | null>(null); const [redemptionCode, setRedemptionCode] = useState<string | null>(null);
   const [claiming, setClaiming] = useState(false);
   const [message, setMessage] = useState('');
-  const campaign = useMemo(() => preview ? new Date(2025, 11, 1) : new Date(new Date().getFullYear(), 11, 1), [preview]);
+  const campaign = useMemo(() => { const now = new Date(); return preview ? new Date(2025, 11, 1) : new Date(now.getFullYear() - (now.getMonth() === 0 ? 1 : 0), 11, 1); }, [preview]);
+  const [displayNow, setDisplayNow] = useState(() => new Date());
+  useEffect(() => { if (preview) return; const timer = window.setInterval(() => setDisplayNow(new Date()), 60_000); return () => window.clearInterval(timer); }, [preview]);
+  const displayMonth = !preview && displayNow.getMonth() === 0 ? new Date(displayNow.getFullYear(), 0, 1) : campaign;
   const currentDay = campaign.getMonth() === new Date().getMonth() && campaign.getFullYear() === new Date().getFullYear() ? new Date().getDate() : preview ? 7 : 0;
 
   useEffect(() => {
@@ -92,7 +102,7 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
   const opened = Math.min(doors, offers.filter((offer) => Boolean(offer.coupon)).length);
   const cityName = cityLabel(cityId, language);
   const locale = language === 'ru' ? ru : enUS;
-  const formattedMonth = format(campaign, language === 'ru' ? 'LLLL yyyy' : 'LLLL yyyy', { locale });
+  const formattedMonth = format(displayMonth, 'LLLL yyyy', { locale });
 
   const refresh = async () => {
     if (preview) { const doors = previewData?.doors ?? (cityId === 'rostov' ? 25 : 31); setCalendar({ city: previewData?.city ?? { id: cityId, name: cityLabel(cityId, language) }, doors, offers: previewData?.offers ?? [] }); setConfiguredDoorCount(doors); return; }
@@ -132,7 +142,7 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
 
   return <div className="app-main"><AppHeader cityId={cityId} preview={preview} /><WelcomeDialog cityId={cityId} open={welcomeOpen} onClose={dismissWelcome} userName={user?.role === 'user' ? user.name : undefined} /><main className="page-content calendar-page">
     <section className="calendar-hero" aria-labelledby="calendar-heading">
-      <div className="calendar-hero__copy"><Chip tone="accent"><Snowflake size={13} />{cityName}</Chip><h1 id="calendar-heading">{t('december')}<br /><span>{format(campaign, 'yyyy')}</span></h1><p>{language === 'ru' ? 'Двадцать четыре дня, чтобы находить приятное рядом.' : 'Twenty-four small reasons to find something lovely nearby.'}</p></div>
+      <div className="calendar-hero__copy"><Chip tone="accent"><Snowflake size={13} />{cityName}</Chip><h1 id="calendar-heading">{format(displayMonth, 'LLLL', { locale }).replace(/^./, (letter) => letter.toUpperCase())}<br /><span>{format(displayMonth, 'yyyy')}</span></h1><p>{language === 'ru' ? `${russianDays(doors)}, чтобы находить приятное рядом.` : `${doors} small reasons to find something lovely nearby.`}</p></div>
       <div className="calendar-hero__art" aria-hidden="true"><span className="hero-orbit hero-orbit--one" /><span className="hero-orbit hero-orbit--two" /><span className="hero-crystal"><Snowflake /></span><span className="hero-dot hero-dot--one" /><span className="hero-dot hero-dot--two" /></div>
       <Card className="progress-card"><div className="progress-card__labels"><div><strong>{language === 'ru' ? 'Счётчик открытых подарков' : 'Opened gifts counter'}</strong><span>{language === 'ru' ? `${opened} из ${doors} подарков открыто` : `${opened} of ${doors} gifts opened`}</span></div><span className="progress-card__fraction">{opened}<small>/{doors}</small></span></div><ProgressBar value={doors ? opened / doors * 100 : 0} label={language === 'ru' ? `Счётчик открытых подарков: ${opened} из ${doors}` : `Opened gifts counter: ${opened} of ${doors}`} /></Card>
     </section>
