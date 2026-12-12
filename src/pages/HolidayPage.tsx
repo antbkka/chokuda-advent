@@ -229,14 +229,14 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
     <AppHeader cityId={cityId} />
     <main className={`page-content holiday-page ${section === 'mail' ? 'holiday-page--mail' : 'holiday-page--camera'}`}>
       <div className="section-heading holiday-heading">
-        <div><span className="eyebrow">{cityId === 'rostov' ? 'Ростов-на-Дону' : 'Краснодар'}</span><h1>{showCamera && showMail ? 'Почта и кадры' : showCamera ? 'Камера' : 'Почта'}</h1><p>{showCamera && showMail ? 'Твои пожелания и декабрьские задания.' : showCamera ? 'Фотозадания и камера — итоговый сюрприз в конце декабря.' : 'Новогодние пожелания и тёплые сообщения твоего города.'}</p></div>
+        <div><span className="eyebrow">{cityId === 'rostov' ? 'Ростов-на-Дону' : 'Краснодар'}</span><h1>{showCamera && showMail ? 'Почта и кадры' : showCamera ? (cityId === 'krasnodar' ? 'Лови моменты декабря' : 'Камера') : 'Почта'}</h1><p>{showCamera && showMail ? 'Твои пожелания и декабрьские задания.' : showCamera ? (cityId === 'krasnodar' ? 'Фотографируй свои новогодние дни и собирай коллекцию снимков в стиле Polaroid.' : 'Фотозадания и камера — итоговый сюрприз в конце декабря.') : (cityId === 'krasnodar' ? 'Отправляй новогодние пожелания и получай тёплые послания от жителей своего города.' : 'Новогодние пожелания и тёплые сообщения твоего города.')}</p></div>
         {showCamera && <Chip tone="accent">Декабрь в кадре</Chip>}
       </div>
 
       {showMail && <section className="holiday-section holiday-mail-section">
         <Card className="holiday-card holiday-compose-card">
-          <div className="holiday-card-heading"><span className="holiday-card-icon"><Mail size={18} /></span><div><h2>Почта новогодних чудес</h2><p>Напиши тёплое пожелание — после модерации оно попадёт участнику твоего города.</p></div></div>
-          <Switch checked={data?.wishesEnabled ?? true} onCheckedChange={(enabled) => { void api('/api/holiday/preferences', cityId, { method: 'PUT', body: JSON.stringify({ enabled }) }).then(() => { setData((current) => current ? { ...current, wishesEnabled: enabled } : current); }).catch((error) => toast((error as Error).message, 'error')); }} label="Получать анонимные пожелания" description="Можно отключить получение писем, не отключая отправку своих пожеланий." />
+          <div className="holiday-card-heading"><span className="holiday-card-icon"><Mail size={18} /></span><div><h2>{cityId === 'krasnodar' ? 'Почта новогодних чудес 💌' : 'Почта новогодних чудес'}</h2><p>{cityId === 'krasnodar' ? 'Оставь доброе пожелание для другого участника адвента. После модерации оно появится в его почтовом ящике. А тебе тоже могут прийти анонимные послания от жителей Краснодара!' : 'Напиши тёплое пожелание — после модерации оно попадёт участнику твоего города.'}</p></div></div>
+          <Switch checked={data?.wishesEnabled ?? true} onCheckedChange={(enabled) => { void api('/api/holiday/preferences', cityId, { method: 'PUT', body: JSON.stringify({ enabled }) }).then(() => { setData((current) => current ? { ...current, wishesEnabled: enabled } : current); }).catch((error) => toast((error as Error).message, 'error')); }} label="Получать анонимные пожелания" description={cityId === 'krasnodar' ? 'Можно отключить получение писем, но продолжать отправлять свои.' : 'Можно отключить получение писем, не отключая отправку своих пожеланий.'} />
           {wishTasks.length > 0 ? (
             <div className="holiday-task-list">
               {wishTasks.map((task) => (
@@ -253,7 +253,7 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
               ))}
             </div>
           ) : (
-            <div className="holiday-inline-empty"><Clock3 size={17} /><span>Почтовое задание пока закрыто. Когда оно откроется, здесь появится карточка задания.</span></div>
+            <div className="holiday-inline-empty"><Clock3 size={17} /><span>{cityId === 'krasnodar' ? 'Почтовое задание пока закрыто. Как только оно откроется, здесь появится возможность отправить своё пожелание.' : 'Почтовое задание пока закрыто. Когда оно откроется, здесь появится карточка задания.'}</span></div>
           )}
           {selectedWishTaskId !== null && wishTasks.some((task) => task.id === selectedWishTaskId) && (
             <div className="holiday-wish-editor">
@@ -286,9 +286,9 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
         </section>
         <section className="holiday-section holiday-album-section">
           <Card className="holiday-card holiday-album-card holiday-album-card--teaser">
-            <div className="holiday-section-title"><div className="holiday-card-heading-inline"><Sparkles size={19} /><h2>Твой декабрь в кадре</h2></div><Chip tone="accent">Сюрприз</Chip></div>
+            <div className="holiday-section-title"><div className="holiday-card-heading-inline"><Sparkles size={19} /><h2>{cityId === 'krasnodar' ? 'Твоя зима в кадре' : 'Твой декабрь в кадре'}</h2></div><Chip tone="accent">Сюрприз</Chip></div>
             <div className="holiday-album-empty"><ImageIcon size={36} /><div><strong>Каждый момент останется с нами</strong><span>Сейчас фотографии скрыты. Итоговый коллаж станет доступен в дату отправки.</span></div></div>
-            {data?.collage?.status === 'ready' ? <button type="button" className="holiday-collage-card holiday-collage-card--ready" onClick={() => void openCollage()} disabled={collageBusy}><span className="holiday-collage-icon"><Sparkles size={17} /></span><span className="holiday-collage-copy"><strong>Твой декабрь в кадре готов!</strong><span>Все сохранённые моменты собраны в твой новогодний коллаж.</span></span><Chip tone="success">{collageBusy ? 'Открываем…' : 'Посмотреть'}</Chip></button> : <div className="holiday-collage-card"><span className="holiday-collage-icon"><Sparkles size={17} /></span><div><strong>Твой декабрь в кадре</strong><span>{data?.collage?.status === 'pending' ? 'Собираем твой итоговый коллаж.' : 'Итоговый коллаж станет подарком в дату отправки.'}</span></div><Chip tone="neutral">Сюрприз</Chip></div>}
+            {data?.collage?.status === 'ready' ? <button type="button" className="holiday-collage-card holiday-collage-card--ready" onClick={() => void openCollage()} disabled={collageBusy}><span className="holiday-collage-icon"><Sparkles size={17} /></span><span className="holiday-collage-copy"><strong>{cityId === 'krasnodar' ? 'Твоя зима в кадре готова!' : 'Твой декабрь в кадре готов!'}</strong><span>{cityId === 'krasnodar' ? 'Каждый снимок станет маленьким воспоминанием о зиме. Делись моментами, а мы сохраним их в особенном формате.' : 'Все сохранённые моменты собраны в твой новогодний коллаж.'}</span></span><Chip tone="success">{collageBusy ? 'Открываем…' : 'Посмотреть'}</Chip></button> : <div className="holiday-collage-card"><span className="holiday-collage-icon"><Sparkles size={17} /></span><div><strong>{cityId === 'krasnodar' ? 'Твоя зима в кадре' : 'Твой декабрь в кадре'}</strong><span>{cityId === 'krasnodar' ? 'Каждый снимок станет маленьким воспоминанием о зиме. Делись моментами, а мы сохраним их в особенном формате.' : data?.collage?.status === 'pending' ? 'Собираем твой итоговый коллаж.' : 'Итоговый коллаж станет подарком в дату отправки.'}</span></div><Chip tone="neutral">Сюрприз</Chip></div>}
           </Card>
         </section>
       </>}
