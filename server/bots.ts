@@ -711,10 +711,11 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
     });
   }
   const krasnodarWelcome = () => {
+    const normalizeEmoji = (value: string) => value.replace(/[\\uFE0E\\uFE0F]/g, '');
     const emoji = (symbol: string) => {
-      const sticker = krasnodarEmojiStickers.find((item) => item.emoji === symbol && item.custom_emoji_id);
-      if (!sticker?.custom_emoji_id) throw new Error(`Required premium emoji not loaded: ${symbol}`);
-      return `<tg-emoji emoji-id="${sticker.custom_emoji_id}">${symbol}</tg-emoji>`;
+      const normalized = normalizeEmoji(symbol);
+      const sticker = krasnodarEmojiStickers.find((item) => item.custom_emoji_id && item.emoji && normalizeEmoji(item.emoji) === normalized);
+      return sticker?.custom_emoji_id ? `<tg-emoji emoji-id="${sticker.custom_emoji_id}">${symbol}</tg-emoji>` : '';
     };
     return [
       `<b>Добро пожаловать в новогодний адвент-календарь от ChoKuda</b>${emoji('🎄')}`,
@@ -752,16 +753,14 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
       return button ? ctx.reply(message, button) : ctx.reply(`${message}\n\nКалендарь скоро появится.`);
     }
     if (cityId === 'krasnodar') {
-      let message: string;
       try {
         await loadKrasnodarEmojiStickers();
-        message = krasnodarWelcome();
       } catch (error) {
-        console.error('Cannot build Krasnodar /start with required premium emojis.', error);
-        return ctx.reply('Сейчас не удалось загрузить Premium Emoji для приветствия. Отправьте /start ещё раз через несколько секунд.');
+        console.error('Krasnodar premium emoji preload will retry on the next /start.', error);
       }
+      const message = krasnodarWelcome();
       const extra = button ? { ...button, caption: message, parse_mode: 'HTML' as const } : { caption: message, parse_mode: 'HTML' as const };
-      const welcomeImage = resolve('./assets/krasnodar-welcome.jpg');
+      const welcomeImage = resolve(process.cwd(), 'assets/krasnodar-welcome.jpg');
       if (existsSync(welcomeImage)) {
         try {
           return await ctx.replyWithPhoto({ source: readFileSync(welcomeImage), filename: 'chokuda-new-year-advent.jpg' }, extra);
