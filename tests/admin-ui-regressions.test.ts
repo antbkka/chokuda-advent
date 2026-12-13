@@ -147,3 +147,13 @@ test('Telegram Mini App refreshes when iOS restores a suspended WebView', () => 
  assert.ok(main.includes("window.addEventListener('pageshow'"));
  assert.ok(main.includes('if (event.persisted) window.location.reload()'));
 });
+
+test('Telegram launch readiness is signalled before React mounts', () => {
+ const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
+ const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+ assert.ok(main.includes("import { init, miniApp } from '@telegram-apps/sdk-react'"));
+ assert.ok(main.includes('init();'));
+ assert.ok(main.includes('miniApp.ready();'));
+ assert.ok(main.indexOf('miniApp.ready();') < main.indexOf('ReactDOM.createRoot'));
+ assert.doesNotMatch(app, /miniApp\.ready\(\)/);
+});
