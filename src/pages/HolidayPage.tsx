@@ -40,6 +40,20 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
   const [collageBusy, setCollageBusy] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const pendingCameraRequest = useRef<Promise<MediaStream> | null>(null);
+
+  // iOS Telegram's WKWebView requires getUserMedia to be called directly
+  // inside a user gesture. Calling it from useEffect loses that activation.
+  const requestCameraFromGesture = (nextFacing: 'user' | 'environment') => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      pendingCameraRequest.current = Promise.reject(new Error('CAMERA_UNSUPPORTED'));
+      return;
+    }
+    pendingCameraRequest.current = navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: nextFacing } },
+      audio: false,
+    });
+  };
 
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -72,78 +86,46 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
     let active = true;
     setCameraReady(false);
     setCameraError('');
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraError('Этот браузер не поддерживает доступ к камере. Откройте Mini App через Telegram.');
-      return;
+
+    const streamRequest = pendingCameraRequest.current;
+    pendingCameraRequest.current = null;
+    if (!streamRequest) {
+      setCameraError('Нажмите «Открыть камеру» ещё раз, чтобы разрешить доступ к камере.');
+      return () => { active = false; stopCamera(); };
     }
+
     void (async () => {
       try {
-        // iOS Telegram WebView is sensitive to camera preflight requests and
-        // exact facingMode constraints. Ask for the rear camera directly once.
-        const isIOSWebKit = /iPhone|iPad|iPod/i.test(navigator.userAgent)
-          || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-        const deviceId = facing === 'environment' && !isIOSWebKit
-          ? await selectPrimaryRearCamera()
-          : undefined;
-        if (!active) return;
-
-        let stream: MediaStream;
-        if (isIOSWebKit) {
-          // Keep iOS capture constraints minimal. Telegram's WKWebView can
-          // return a live MediaStream but render a black frame when ideal
-          // resolution/facing constraints are negotiated together.
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: facing },
-            audio: false,
-          });
-        } else {
-          // Prefer the main 1x sensor on Android multi-camera phones.
-          const highResolution = { width: { ideal: 2560 }, height: { ideal: 1920 } };
-          const videoConstraints: MediaTrackConstraints = facing === 'user'
-            ? { facingMode: { ideal: 'user' }, ...highResolution }
-            : deviceId
-              ? { deviceId: { exact: deviceId }, ...highResolution }
-              : { facingMode: { ideal: 'environment' }, ...highResolution };
-          try {
-            stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
-          } catch (error) {
-            // Retry with browser defaults if a device rejects resolution or lens constraints.
-            console.warn('Preferred camera constraints failed; retrying with basic constraints.', error);
-            stream = await navigator.mediaDevices.getUserMedia({
-              video: { facingMode: { ideal: facing } },
-              audio: false,
-            });
-          }
-        }
+        const stream = await streamRequest;
         if (!active) { stream.getTracks().forEach((track) => track.stop()); return; }
         streamRef.current = stream;
-        if (videoRef.current) {
-          const video = videoRef.current;
-          video.muted = true;
-          video.defaultMuted = true;
-          video.autoplay = true;
-          video.playsInline = true;
-          video.srcObject = stream;
-          try {
-            await video.play();
-            // iOS may resolve play() before the first decoded frame arrives.
-            // Keep the shutter disabled until a real frame is reported.
-          } catch (error) {
-            console.warn('Camera video play() was rejected.', error);
-            if (active) setCameraError('Не удалось вывести изображение с камеры. Закройте камеру и попробуйте снова.');
-          }
+        const video = videoRef.current;
+        if (!video) {
+          setCameraError('Не удалось подготовить окно камеры. Закройте его и откройте снова.');
+          return;
+        }
+        video.muted = true;
+        video.defaultMuted = true;
+        video.autoplay = true;
+        video.playsInline = true;
+        video.srcObject = stream;
+        try {
+          await video.play();
+        } catch (error) {
+          console.warn('Camera video play() was rejected.', error);
+          if (active) setCameraError('Камера открылась, но изображение не запустилось. Нажмите «Перевернуть» и попробуйте снова.');
         }
       } catch (error) {
         if (active) {
           setCameraReady(false);
           const name = error instanceof DOMException ? error.name : '';
           const message = name === 'NotAllowedError' || name === 'SecurityError'
-            ? 'Нет доступа к камере. На iPhone откройте Настройки → Telegram → Камера и разрешите доступ.'
+            ? 'Telegram не получил разрешение на камеру. Закройте Mini App, снова откройте его и разрешите доступ при запросе iOS.'
             : name === 'NotFoundError' || name === 'OverconstrainedError'
-              ? 'Не удалось найти подходящую камеру. Попробуйте переключить камеру.'
+              ? 'Не удалось найти камеру на устройстве.'
               : name === 'NotReadableError'
                 ? 'Камера занята другим приложением. Закройте его и попробуйте снова.'
-                : 'Не удалось запустить камеру. Закройте её и попробуйте открыть снова.';
+                : 'Не удалось запустить камеру. Закройте её и попробуйте снова.';
           console.error('Camera initialization failed.', { name, error });
           setCameraError(message);
         }
@@ -151,7 +133,6 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
     })();
     return () => { active = false; stopCamera(); };
   }, [cameraOpen, facing, preview, stopCamera]);
-
   useEffect(() => {
     if (!cameraOpen) return;
     document.documentElement.classList.add('camera-open');
@@ -180,11 +161,30 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
   const photoTaskSubmissions = useMemo(() => new Map((data?.photoTaskSubmissions ?? []).map((item) => [item.task_id, item])), [data?.photoTaskSubmissions]);
 
   const openCamera = (task: Task) => {
+    stopCamera();
+    requestCameraFromGesture('environment');
     setSelectedTask(task);
     setPreview(null);
     setPreviewDimensions(null);
     setFacing('environment');
     setCameraOpen(true);
+  };
+
+  const switchCamera = () => {
+    const nextFacing = facing === 'environment' ? 'user' : 'environment';
+    stopCamera();
+    requestCameraFromGesture(nextFacing);
+    setCameraReady(false);
+    setCameraError('');
+    setFacing(nextFacing);
+  };
+
+  const retakePhoto = () => {
+    requestCameraFromGesture(facing);
+    setPreview(null);
+    setPreviewDimensions(null);
+    setCameraReady(false);
+    setCameraError('');
   };
 
   const closeCamera = () => {
@@ -348,7 +348,7 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
           {preview ? <img className="camera-preview" src={preview} alt="Предпросмотр фотографии" /> : <><video ref={videoRef} className="camera-video" playsInline muted autoPlay onLoadedData={() => setCameraReady(true)} /><div className="camera-viewfinder__corners" aria-hidden="true"><i /><i /><i /><i /></div>{cameraError && <div className="camera-error" role="alert">{cameraError}</div>}</>}
         </div>
         <footer className="camera-controls">
-          {preview ? <><p>Так выглядит твой кадр?</p><div className="camera-actions"><Button variant="secondary" onClick={() => { setPreview(null); setPreviewDimensions(null); }} disabled={saving}><RefreshCw size={16} /> Переснять</Button><Button onClick={() => void upload()} disabled={saving}>{saving ? 'Сохраняем…' : 'Сохранить фото'}</Button></div></> : <><div className="camera-options"><Button variant="secondary" onClick={() => { setFacing((value) => value === 'environment' ? 'user' : 'environment'); }}><RefreshCw size={15} /> {facing === 'environment' ? 'Перевернуть' : 'Основная камера'}</Button></div><button type="button" className="camera-shutter" onClick={takePhoto} disabled={Boolean(cameraError) || !cameraReady} aria-label="Сделать снимок"><span /></button><small>{cameraReady ? 'Снимок сохранится и войдёт в итоговый коллаж' : cameraError || 'Подключаем камеру…'}</small></>}
+          {preview ? <><p>Так выглядит твой кадр?</p><div className="camera-actions"><Button variant="secondary" onClick={retakePhoto} disabled={saving}><RefreshCw size={16} /> Переснять</Button><Button onClick={() => void upload()} disabled={saving}>{saving ? 'Сохраняем…' : 'Сохранить фото'}</Button></div></> : <><div className="camera-options"><Button variant="secondary" onClick={switchCamera}><RefreshCw size={15} /> {facing === 'environment' ? 'Перевернуть' : 'Основная камера'}</Button></div><button type="button" className="camera-shutter" onClick={takePhoto} disabled={Boolean(cameraError) || !cameraReady} aria-label="Сделать снимок"><span /></button><small>{cameraReady ? 'Снимок сохранится и войдёт в итоговый коллаж' : cameraError || 'Подключаем камеру…'}</small></>}
         </footer>
       </div>
     </div>, document.body)}
