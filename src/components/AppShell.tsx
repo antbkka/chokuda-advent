@@ -36,12 +36,15 @@ export function ThemeRuntime() {
 export function SnowLayer() {
   const season = useUiStore((state) => state.season);
   const currentCity = useUiStore((state) => state.currentCity);
-  const flakes = useMemo(() => Array.from({ length: 144 }, (_, index) => ({
+  // Older iPhones run Telegram inside WKWebView; too many independently
+  // animated, composited snow layers can exhaust its GPU memory and blank the app.
+  const isSmallScreen = typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
+  const flakes = useMemo(() => Array.from({ length: isSmallScreen ? 28 : 64 }, (_, index) => ({
     left: `${(index * 67 + 13) % 97 + 1}%`, top: `${(index * 43 + 9) % 96}%`,
     delay: `${-((index * 13) % 28)}s`, duration: `${24 + ((index * 7) % 22)}s`,
     size: `${3.8 + ((index * 11) % 4) * 1.1}px`, opacity: `${.9 + ((index * 17) % 5) * .02}`,
     drift: `${((index * 23) % 36) - 18}px`, pink: index % 5 === 0,
-  })), []);
+  })), [isSmallScreen]);
   if (season !== 'winter') return null;
   return <div className={`snow-layer${currentCity === 'rostov' ? ' snow-layer--rostov' : ''}`} aria-hidden="true">{flakes.map((flake, index) => <i key={index} className={currentCity === 'rostov' && flake.pink ? 'is-pink' : undefined} style={{ left: flake.left, top: flake.top, animationDelay: flake.delay, animationDuration: flake.duration, width: flake.size, height: flake.size, opacity: flake.opacity, '--snow-x': flake.drift } as React.CSSProperties} />)}</div>;
 }
