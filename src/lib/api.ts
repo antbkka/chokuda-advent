@@ -53,9 +53,14 @@ export function errorText(error: unknown, fallback = GENERIC_ERROR) {
 
 export async function api<T>(url: string, cityId: CityId, init: RequestInit = {}): Promise<T> {
   let response: Response;
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 15_000);
+  const abortFromCaller = () => controller.abort();
+  init.signal?.addEventListener('abort', abortFromCaller, { once: true });
   try {
     response = await fetch(url, {
       ...init,
+      signal: controller.signal,
       credentials: 'same-origin',
       headers: {
         ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
@@ -65,13 +70,19 @@ export async function api<T>(url: string, cityId: CityId, init: RequestInit = {}
       },
     });
   } catch (error) {
+    if (controller.signal.aborted && !init.signal?.aborted) {
+      throw new ApiError('Сервер долго не отвечает. Проверьте интернет и нажмите «Повторить».', 0);
+    }
     console.error('[API NETWORK FAILURE]', {
       url,
       error: error instanceof Error ? error.message : String(error),
       online: navigator.onLine,
       origin: window.location.origin,
     });
-    throw new ApiError(`${NETWORK_ERROR} (${url})`, 0);
+    throw new ApiError(NETWORK_ERROR, 0);
+  } finally {
+    window.clearTimeout(timeoutId);
+    init.signal?.removeEventListener('abort', abortFromCaller);
   }
   const contentType = response.headers.get('content-type') ?? '';
   let data: (T & { error?: string }) | null = null;
