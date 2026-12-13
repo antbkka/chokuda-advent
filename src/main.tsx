@@ -9,7 +9,10 @@ import './styles/pages.css';
 import './styles/boxes.css';
 import './styles/brand.css';
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
+const rootElement = document.getElementById('root')!;
+rootElement.dataset.appMounted = 'true';
+
+ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
     <App />
   </React.StrictMode>,
