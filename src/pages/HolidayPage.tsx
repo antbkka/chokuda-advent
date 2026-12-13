@@ -78,26 +78,39 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
     }
     void (async () => {
       try {
-        // facingMode=environment selects any rear lens. On multi-camera phones
-        // (including Galaxy S20 FE) explicitly select the primary 1x device.
-        const deviceId = facing === 'environment' ? await selectPrimaryRearCamera() : undefined;
+        // iOS Telegram WebView is sensitive to camera preflight requests and
+        // exact facingMode constraints. Ask for the rear camera directly once.
+        const isIOSWebKit = /iPhone|iPad|iPod/i.test(navigator.userAgent)
+          || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const deviceId = facing === 'environment' && !isIOSWebKit
+          ? await selectPrimaryRearCamera()
+          : undefined;
         if (!active) return;
-        // Ask Android/Telegram WebView for a high-resolution stream. Without
-        // explicit ideals some devices negotiate a low 480×640 preview stream.
-        const highResolution = { width: { ideal: 2560 }, height: { ideal: 1920 } };
-        const videoConstraints: MediaTrackConstraints = facing === 'user'
-          ? { facingMode: { exact: 'user' }, ...highResolution }
-          : deviceId
-            ? { deviceId: { exact: deviceId }, ...highResolution }
-            : { facingMode: { exact: 'environment' }, ...highResolution };
+
         let stream: MediaStream;
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
-        } catch (error) {
-          // Some Android builds expose a deviceId that cannot be reopened after
-          // the temporary permission stream closes. Fall back to rear camera.
-          if (facing !== 'environment' || !deviceId) throw error;
-          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: 'environment' }, ...highResolution }, audio: false });
+        if (isIOSWebKit) {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+            audio: false,
+          });
+        } else {
+          // Prefer the main 1x sensor on Android multi-camera phones.
+          const highResolution = { width: { ideal: 2560 }, height: { ideal: 1920 } };
+          const videoConstraints: MediaTrackConstraints = facing === 'user'
+            ? { facingMode: { ideal: 'user' }, ...highResolution }
+            : deviceId
+              ? { deviceId: { exact: deviceId }, ...highResolution }
+              : { facingMode: { ideal: 'environment' }, ...highResolution };
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
+          } catch (error) {
+            // Retry with browser defaults if a device rejects resolution or lens constraints.
+            console.warn('Preferred camera constraints failed; retrying with basic constraints.', error);
+            stream = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: { ideal: facing } },
+              audio: false,
+            });
+          }
         }
         if (!active) { stream.getTracks().forEach((track) => track.stop()); return; }
         streamRef.current = stream;
@@ -106,8 +119,20 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
           try { await videoRef.current.play(); }
           catch { if (active) setCameraError('Не удалось запустить видеопоток. Попробуйте закрыть и снова открыть камеру.'); }
         }
-      } catch {
-        if (active) { setCameraReady(false); setCameraError('Не удалось открыть камеру. Проверьте разрешение камеры для Telegram.'); }
+      } catch (error) {
+        if (active) {
+          setCameraReady(false);
+          const name = error instanceof DOMException ? error.name : '';
+          const message = name === 'NotAllowedError' || name === 'SecurityError'
+            ? 'Нет доступа к камере. На iPhone откройте Настройки → Telegram → Камера и разрешите доступ.'
+            : name === 'NotFoundError' || name === 'OverconstrainedError'
+              ? 'Не удалось найти подходящую камеру. Попробуйте переключить камеру.'
+              : name === 'NotReadableError'
+                ? 'Камера занята другим приложением. Закройте его и попробуйте снова.'
+                : 'Не удалось запустить камеру. Закройте её и попробуйте открыть снова.';
+          console.error('Camera initialization failed.', { name, error });
+          setCameraError(message);
+        }
       }
     })();
     return () => { active = false; stopCamera(); };
