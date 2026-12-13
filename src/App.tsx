@@ -43,10 +43,10 @@ export default function App() {
 }
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
+  state = { failed: false, diagnostic: '' };
 
-  static getDerivedStateFromError() {
-    return { failed: true };
+  static getDerivedStateFromError(error: Error) {
+    return { failed: true, diagnostic: `${error.name}: ${error.message}`.slice(0, 240) };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
@@ -57,7 +57,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: bool
     if (this.state.failed) {
       return <main className="page-frame"><section className="page-content" style={{ display: 'grid', minHeight: '70vh', alignContent: 'center', justifyItems: 'center', gap: 14, textAlign: 'center' }}>
         <h1>Не удалось загрузить приложение</h1>
-        <p>Попробуйте обновить CHOKUDA. Ваши подарки и данные не потеряются.</p>
+        <p>Попробуйте обновить CHOKUDA. Ваши подарки и данные не потеряются.</p><code style={{ maxWidth: 'min(100%, 360px)', overflowWrap: 'anywhere', fontSize: 12 }}>CHK-REACT-001: {this.state.diagnostic || 'Ошибка отрисовки интерфейса'}</code>
         <button type="button" onClick={() => window.location.reload()} style={{ border: 0, borderRadius: 999, background: 'var(--accent)', color: '#171717', padding: '13px 22px', fontWeight: 700 }}>Обновить приложение</button>
       </section></main>;
     }
