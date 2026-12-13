@@ -29,7 +29,6 @@ export default function App() {
     // Mount optional SDK components independently: an unsupported viewport or
     // theme event must not prevent Telegram from receiving the ready signal.
     for (const [name, mount] of [
-      ['miniApp', () => miniApp.mount()],
       ['themeParams', () => themeParams.mount()],
       ['viewport', () => viewport.mount()],
     ] as const) {
