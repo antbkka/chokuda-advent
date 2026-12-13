@@ -10,13 +10,20 @@ import './styles/pages.css';
 import './styles/boxes.css';
 import './styles/brand.css';
 
-// Signal readiness before React renders. Telegram otherwise keeps its native
-// four-square launch screen visible if the React bundle fails during startup.
+// Initialize Telegram independently of initData. Telegram can briefly expose
+// the WebApp bridge before launch parameters are populated on iOS resume.
 try {
-  if (window.Telegram?.WebApp?.initData) {
-    init();
-    miniApp.ready();
-  }
+  init();
+} catch (error) {
+  console.warn('Telegram SDK initialization failed.', error);
+}
+try {
+  miniApp.mount();
+} catch (error) {
+  console.warn('Telegram Mini App mount failed.', error);
+}
+try {
+  miniApp.ready();
 } catch (error) {
   console.warn('Telegram early-ready signal failed.', error);
 }
