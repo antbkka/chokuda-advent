@@ -6,7 +6,6 @@ import { AppHeader, MobileNav } from '../components/AppShell';
 import { api, errorText, type CityId } from '../lib/api';
 import { CollagePages } from '../components/CollagePages';
 import { downloadFileFromMiniApp, isTelegramWebApp } from '../lib/telegram';
-import { selectPrimaryRearCamera } from '../lib/camera';
 import { useUiStore } from '../lib/store';
 import { Button, Card, Chip, EmptyState, Switch, Textarea, useToast } from '../components/ui';
 
