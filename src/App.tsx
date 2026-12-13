@@ -19,6 +19,11 @@ const validCity = (city: string | undefined): city is CityId => city === 'rostov
 
 export default function App() {
   useEffect(() => {
+    // Only hide the static boot fallback after React has committed the app.
+    // Marking it before createRoot().render() masks startup failures on iOS.
+    document.getElementById('root')?.setAttribute('data-app-mounted', 'true');
+    document.getElementById('root')?.setAttribute('data-appMounted', 'true');
+
     if (!isTelegramWebApp()) return;
 
     try {
