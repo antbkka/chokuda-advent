@@ -137,3 +137,13 @@ test('Krasnodar /start does not wait for remote sticker-set requests and falls b
  assert.match(bots, /try \{\s*return await ctx\.replyWithPhoto/);
  assert.match(bots, /Krasnodar welcome photo delivery failed; sending text-only fallback/);
 });
+
+
+test('Telegram Mini App refreshes when iOS restores a suspended WebView', () => {
+ const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
+ assert.ok(main.includes("window.Telegram?.WebApp"));
+ assert.ok(main.includes("document.addEventListener('visibilitychange'"));
+ assert.ok(main.includes('wasHiddenFor > 1_500'));
+ assert.ok(main.includes("window.addEventListener('pageshow'"));
+ assert.ok(main.includes('if (event.persisted) window.location.reload()'));
+});
