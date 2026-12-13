@@ -92,7 +92,8 @@ test('organizer can add calendar doors and clear collage delivery schedule', () 
 
 test('snow is pink only in Rostov and has increased visibility', () => {
  assert.ok(appShell.includes("currentCity === 'rostov' ? ' snow-layer--rostov' : ''"));
- assert.ok(appShell.includes('Array.from({ length: 144 }'));
+ assert.ok(appShell.includes('Array.from({ length: isSmallScreen ? 28 : 64 }'));
+ assert.ok(appShell.includes("matchMedia('(max-width: 767px)')"));
  assert.ok(appShell.includes('3.8 + ((index * 11) % 4) * 1.1'));
  assert.ok(globalStyles.includes('.snow-layer--rostov i'));
  assert.ok(globalStyles.includes('#ff9acb'));
