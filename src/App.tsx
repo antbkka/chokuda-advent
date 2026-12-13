@@ -20,8 +20,29 @@ const validCity = (city: string | undefined): city is CityId => city === 'rostov
 export default function App() {
   useEffect(() => {
     if (!isTelegramWebApp()) return;
-    try { init(); miniApp.mount(); themeParams.mount(); viewport.mount(); miniApp.ready(); viewport.expand(); }
-    catch (error) { console.warn('Telegram Mini App SDK initialization failed.', error); }
+
+    try {
+      init();
+    } catch (error) {
+      console.warn('Telegram SDK initialization failed.', error);
+    }
+
+    // Mount optional SDK components independently: an unsupported viewport or
+    // theme event must not prevent Telegram from receiving the ready signal.
+    for (const [name, mount] of [
+      ['miniApp', () => miniApp.mount()],
+      ['themeParams', () => themeParams.mount()],
+      ['viewport', () => viewport.mount()],
+    ] as const) {
+      try { mount(); }
+      catch (error) { console.warn(`Telegram SDK ${name} mount failed.`, error); }
+    }
+
+    // Always release Telegram's launch placeholder, even if an SDK mount fails.
+    try { miniApp.ready(); }
+    catch (error) { console.warn('Telegram Mini App ready signal failed.', error); }
+    try { viewport.expand(); }
+    catch (error) { console.warn('Telegram viewport expansion failed.', error); }
   }, []);
   return <AppErrorBoundary><ToastProvider><BrowserRouter><ThemeRuntime /><SnowLayer /><AnimatedRoutes /></BrowserRouter></ToastProvider></AppErrorBoundary>;
 }
