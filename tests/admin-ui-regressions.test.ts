@@ -157,3 +157,13 @@ test('Telegram launch readiness is signalled before React mounts', () => {
  assert.ok(main.indexOf('miniApp.ready();') < main.indexOf('ReactDOM.createRoot'));
  assert.doesNotMatch(app, /miniApp\.ready\(\)/);
 });
+
+
+test('startup fallback exposes diagnostic codes for resource, runtime, promise and timeout failures', () => {
+ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+ for (const code of ['CHK-BOOT-002', 'CHK-BOOT-003', 'CHK-BOOT-004', 'CHK-BOOT-005']) {
+  assert.ok(html.includes(code), `Missing startup diagnostic ${code}`);
+ }
+ assert.ok(html.includes('Не загрузился ресурс'));
+ assert.ok(html.includes('Приложение не завершило запуск за 15 секунд'));
+});
