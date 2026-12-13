@@ -124,7 +124,8 @@
 .camera-actions { display: flex; width: min(100%,420px); gap: 10px; }
 .camera-actions > * { min-width: 0; flex: 1; }
 @keyframes camera-overlay-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes camera-panel-in { from { opacity: .7; transform: scale(.975) translateY(14px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+/* Keep the live camera element outside transformed compositing layers on iOS WKWebView. */
+@keyframes camera-panel-in { from { opacity: .7; } to { opacity: 1; } }
 @media (max-width: 420px) {
   .holiday-task-card { align-items: stretch; flex-direction: column; }
   .holiday-task-card > .ui-button { width: 100%; }
