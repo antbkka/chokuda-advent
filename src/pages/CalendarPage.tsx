@@ -158,7 +158,7 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
           const futureDate = new Date(campaign.getFullYear(), campaign.getMonth(), day);
           const lockedHint = `${t('locked')} ${format(futureDate, 'd MMMM', { locale })}`;
           return <div key={day} className="day-grid-item" style={{ '--day-index': index } as React.CSSProperties}>
-            <DayCard day={day} title={offer?.title} opened={canOpen} viewed={viewedDays.has(day)} claimed={hasCoupon} redeemed={offer?.coupon?.status === 'redeemed'} opening={openingDay === day} boxType={offer?.box_type} animationType={offer?.animation_type} today={day === currentDay} backlog={Boolean(currentDay && day < currentDay && canOpen && !hasCoupon)} disabled={!canOpen || openingDay !== null} lockedHint={lockedHint} onClick={() => openDay(day)} />
+            <DayCard day={day} title={offer?.title} opened={canOpen} viewed={viewedDays.has(day)} claimed={hasCoupon} redeemed={offer?.coupon?.status === 'redeemed'} opening={openingDay === day} boxType={offer?.box_type} animationType={offer?.animation_type} today={false} backlog={Boolean(currentDay && day < currentDay && canOpen && !hasCoupon)} disabled={!canOpen || openingDay !== null} lockedHint={lockedHint} onClick={() => openDay(day)} />
           </div>;
         })}
       </div>}
