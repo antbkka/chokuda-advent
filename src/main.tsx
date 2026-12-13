@@ -10,7 +10,6 @@ import './styles/boxes.css';
 import './styles/brand.css';
 
 const rootElement = document.getElementById('root')!;
-rootElement.dataset.appMounted = 'true';
 
 ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
