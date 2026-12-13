@@ -1,6 +1,6 @@
 import { Component, lazy, Suspense, useEffect, useState, type ErrorInfo, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
-import { init, miniApp, themeParams, viewport } from '@telegram-apps/sdk-react';
+import { themeParams, viewport } from '@telegram-apps/sdk-react';
 import type { CityId } from './lib/api';
 import { isTelegramWebApp } from './lib/telegram';
 import { api, type UserSession } from './lib/api';
@@ -26,12 +26,6 @@ export default function App() {
 
     if (!isTelegramWebApp()) return;
 
-    try {
-      init();
-    } catch (error) {
-      console.warn('Telegram SDK initialization failed.', error);
-    }
-
     // Mount optional SDK components independently: an unsupported viewport or
     // theme event must not prevent Telegram from receiving the ready signal.
     for (const [name, mount] of [
@@ -43,9 +37,6 @@ export default function App() {
       catch (error) { console.warn(`Telegram SDK ${name} mount failed.`, error); }
     }
 
-    // Always release Telegram's launch placeholder, even if an SDK mount fails.
-    try { miniApp.ready(); }
-    catch (error) { console.warn('Telegram Mini App ready signal failed.', error); }
     try { viewport.expand(); }
     catch (error) { console.warn('Telegram viewport expansion failed.', error); }
   }, []);
