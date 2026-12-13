@@ -1554,7 +1554,22 @@ app.use((error: unknown, req: express.Request, res: express.Response, next: expr
 
 const webDist = resolve(process.env.WEB_DIST_PATH ?? './dist');
 app.use('/uploads', express.static(resolve(process.env.UPLOADS_PATH ?? './data/uploads'), { fallthrough: false, maxAge: '7d', immutable: true }));
-app.use(express.static(webDist));
+app.use(express.static(webDist, {
+  setHeaders(res, filePath) {
+    if (filePath.endsWith('/index.html')) {
+      // Always fetch the current entry point so Telegram WebViews cannot keep
+      // referencing an outdated hashed JavaScript bundle after deployment.
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+    } else if (filePath.includes('/assets/')) {
+      // Vite asset filenames are content-hashed and safe to cache long-term.
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    } else {
+      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+    }
+  },
+}));
 app.get('*', (_req, res) => res.sendFile(resolve(webDist, 'index.html')));
 
 const host = process.env.API_HOST ?? '127.0.0.1';
