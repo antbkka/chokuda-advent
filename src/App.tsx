@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Component, lazy, Suspense, useEffect, useState, type ErrorInfo, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { init, miniApp, themeParams, viewport } from '@telegram-apps/sdk-react';
 import type { CityId } from './lib/api';
@@ -23,7 +23,30 @@ export default function App() {
     try { init(); miniApp.mount(); themeParams.mount(); viewport.mount(); miniApp.ready(); viewport.expand(); }
     catch (error) { console.warn('Telegram Mini App SDK initialization failed.', error); }
   }, []);
-  return <ToastProvider><BrowserRouter><ThemeRuntime /><SnowLayer /><AnimatedRoutes /></BrowserRouter></ToastProvider>;
+  return <AppErrorBoundary><ToastProvider><BrowserRouter><ThemeRuntime /><SnowLayer /><AnimatedRoutes /></BrowserRouter></ToastProvider></AppErrorBoundary>;
+}
+
+class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('CHOKUDA Mini App render failed.', error, info.componentStack);
+  }
+
+  render() {
+    if (this.state.failed) {
+      return <main className="page-frame"><section className="page-content" style={{ display: 'grid', minHeight: '70vh', alignContent: 'center', justifyItems: 'center', gap: 14, textAlign: 'center' }}>
+        <h1>Не удалось загрузить приложение</h1>
+        <p>Попробуйте обновить CHOKUDA. Ваши подарки и данные не потеряются.</p>
+        <button type="button" onClick={() => window.location.reload()} style={{ border: 0, borderRadius: 999, background: 'var(--accent)', color: '#171717', padding: '13px 22px', fontWeight: 700 }}>Обновить приложение</button>
+      </section></main>;
+    }
+    return this.props.children;
+  }
 }
 
 function AnimatedRoutes() {
