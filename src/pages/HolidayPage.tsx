@@ -89,8 +89,11 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
 
         let stream: MediaStream;
         if (isIOSWebKit) {
+          // Keep iOS capture constraints minimal. Telegram's WKWebView can
+          // return a live MediaStream but render a black frame when ideal
+          // resolution/facing constraints are negotiated together.
           stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+            video: { facingMode: facing },
             audio: false,
           });
         } else {
@@ -115,9 +118,20 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
         if (!active) { stream.getTracks().forEach((track) => track.stop()); return; }
         streamRef.current = stream;
         if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          try { await videoRef.current.play(); }
-          catch { if (active) setCameraError('Не удалось запустить видеопоток. Попробуйте закрыть и снова открыть камеру.'); }
+          const video = videoRef.current;
+          video.muted = true;
+          video.defaultMuted = true;
+          video.autoplay = true;
+          video.playsInline = true;
+          video.srcObject = stream;
+          try {
+            await video.play();
+            // iOS may resolve play() before the first decoded frame arrives.
+            // Keep the shutter disabled until a real frame is reported.
+          } catch (error) {
+            console.warn('Camera video play() was rejected.', error);
+            if (active) setCameraError('Не удалось вывести изображение с камеры. Закройте камеру и попробуйте снова.');
+          }
         }
       } catch (error) {
         if (active) {
