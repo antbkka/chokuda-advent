@@ -1570,7 +1570,19 @@ app.use(express.static(webDist, {
     }
   },
 }));
-app.get('*', (_req, res) => res.sendFile(resolve(webDist, 'index.html')));
+app.get('*', (_req, res, next) => {
+  // SPA routes (for example /krasnodar) bypass express.static's index.html
+  // handler. Telegram WebViews may otherwise retain an old HTML entrypoint
+  // that references hashed JS chunks removed by a later deployment.
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  res.setHeader('Surrogate-Control', 'no-store');
+  res.setHeader('CDN-Cache-Control', 'no-store');
+  res.sendFile(resolve(webDist, 'index.html'), (error) => {
+    if (error) next(error);
+  });
+});
 
 const host = process.env.API_HOST ?? '127.0.0.1';
 export const server = app.listen(port, host, () => {
