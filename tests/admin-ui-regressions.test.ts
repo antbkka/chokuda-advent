@@ -167,3 +167,12 @@ test('startup fallback exposes diagnostic codes for resource, runtime, promise a
  assert.ok(html.includes('Не загрузился ресурс'));
  assert.ok(html.includes('Приложение не завершило запуск за 15 секунд'));
 });
+
+test('Telegram SDK mounts and signals ready without waiting for initData', () => {
+ const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
+ assert.ok(main.includes('init();'));
+ assert.ok(main.includes('miniApp.mount();'));
+ assert.ok(main.includes('miniApp.ready();'));
+ assert.ok(main.indexOf('miniApp.mount();') < main.indexOf('miniApp.ready();'));
+ assert.doesNotMatch(main, /if\s*\(window\.Telegram\?\.WebApp\?\.initData\)/);
+});
