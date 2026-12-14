@@ -1,3 +1,5 @@
+import { telegramInitData as readTelegramInitData } from './telegram';
+
 export type CityId = 'rostov' | 'krasnodar';
 export type CalendarOffer = {
   id: number; door: number; title: string; description: string; terms: string; image_url: string | null;
@@ -14,7 +16,7 @@ export type StaffMember = { id: number; name: string; telegram_id: string | null
 export type PartnerOption = { id: number; name: string };
 export type UserSession = { authenticated: boolean; kind?: 'user' | 'partner'; cityId?: string; access?: { calendar: boolean; partner: boolean; organizer: boolean; superadmin: boolean }; user?: { id: number; name: string; photoUrl?: string | null }; partner?: { id: number; cityId: CityId; name: string; role: 'partner' | 'organizer' | 'staff'; isSuperadmin?: boolean; organizationId?: number | null; organizationName?: string | null; photoUrl?: string | null } };
 
-export function telegramInitData() { return window.Telegram?.WebApp?.initData ?? ''; }
+export function telegramInitData() { return readTelegramInitData(); }
 
 export const GENERIC_ERROR = 'Не удалось выполнить действие. Попробуйте ещё раз.';
 const NETWORK_ERROR = 'Нет соединения с сервером. Проверьте интернет и попробуйте ещё раз.';
