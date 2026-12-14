@@ -19,8 +19,26 @@ const validCity = (city: string | undefined): city is CityId => city === 'rostov
 
 export default function App() {
   useEffect(() => {
+    const diagnosticWindow = window as Window & { __CHOKUDA_BOOT_STAGE__?: string; __CHOKUDA_BOOT_ERROR__?: string };
+    diagnosticWindow.__CHOKUDA_BOOT_STAGE__ = 'react-mounted';
     document.getElementById('root')?.setAttribute('data-app-mounted', 'true');
     document.getElementById('root')?.setAttribute('data-appMounted', 'true');
+    const onResourceError = (event: Event) => {
+      const target = event.target as (EventTarget & { src?: string; href?: string; tagName?: string }) | null;
+      if (target && target !== window && (target.src || target.href)) {
+        diagnosticWindow.__CHOKUDA_BOOT_ERROR__ = `resource-load-failed: ${target.src || target.href}`.slice(0, 240);
+      }
+    };
+    const onRuntimeError = (event: ErrorEvent) => {
+      diagnosticWindow.__CHOKUDA_BOOT_ERROR__ = `javascript-error: ${event.message || 'unknown'}`.slice(0, 240);
+    };
+    const onRejection = (event: PromiseRejectionEvent) => {
+      const reason = event.reason;
+      diagnosticWindow.__CHOKUDA_BOOT_ERROR__ = `unhandled-rejection: ${reason instanceof Error ? reason.message : String(reason)}`.slice(0, 240);
+    };
+    window.addEventListener('error', onResourceError, true);
+    window.addEventListener('error', onRuntimeError);
+    window.addEventListener('unhandledrejection', onRejection);
     if (!isTelegramWebApp()) return;
     for (const [name, mount] of [
       ['themeParams', () => themeParams.mount()],
@@ -31,6 +49,11 @@ export default function App() {
     }
     try { viewport.expand(); }
     catch (error) { console.warn('Telegram viewport expansion failed.', error); }
+    return () => {
+      window.removeEventListener('error', onResourceError, true);
+      window.removeEventListener('error', onRuntimeError);
+      window.removeEventListener('unhandledrejection', onRejection);
+    };
   }, []);
   return <AppErrorBoundary><ToastProvider><BrowserRouter><ThemeRuntime /><SnowLayer /><AnimatedRoutes /></BrowserRouter></ToastProvider></AppErrorBoundary>;
 }
@@ -123,7 +146,9 @@ function useCitySession(city: string | undefined) {
     let active = true;
 
     const loadSession = async () => {
+      const diagnosticWindow = window as Window & { __CHOKUDA_BOOT_STAGE__?: string; __CHOKUDA_BOOT_ERROR__?: string };
       try {
+        diagnosticWindow.__CHOKUDA_BOOT_STAGE__ = 'waiting-telegram-init-data';
         const initData = await waitForTelegramInitData(5_000, controller.signal);
         if (!active) return;
         if (!initData) {
@@ -135,8 +160,10 @@ function useCitySession(city: string | undefined) {
 
         for (let attempt = 1; attempt <= 3; attempt += 1) {
           try {
+            diagnosticWindow.__CHOKUDA_BOOT_STAGE__ = `requesting-session-attempt-${attempt}`;
             const result = await api<UserSession>('/api/auth/session', city, { signal: controller.signal });
             if (!active) return;
+            diagnosticWindow.__CHOKUDA_BOOT_STAGE__ = 'session-ready';
             setSession(result);
             if (result.partner) setUser({ id: result.partner.id, name: result.partner.name, role: result.partner.role, isSuperadmin: result.partner.isSuperadmin, photoUrl: result.partner.photoUrl });
             else if (result.user) setUser({ id: result.user.id, name: result.user.name, role: 'user', photoUrl: result.user.photoUrl });
@@ -166,6 +193,8 @@ function useCitySession(city: string | undefined) {
           online: navigator.onLine,
           origin: window.location.origin,
         });
+        diagnosticWindow.__CHOKUDA_BOOT_STAGE__ = 'session-failed';
+        diagnosticWindow.__CHOKUDA_BOOT_ERROR__ = error instanceof Error ? error.message.slice(0, 240) : String(error).slice(0, 240);
         setSession(null);
         setUser(null);
       }
@@ -178,5 +207,21 @@ function useCitySession(city: string | undefined) {
 
 function LoadingPage() {
   const t = useT();
+  const [timedOut, setTimedOut] = useState(false);
+  const [diagnostic, setDiagnostic] = useState('');
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const state = window as Window & { __CHOKUDA_BOOT_STAGE__?: string; __CHOKUDA_BOOT_ERROR__?: string };
+      setDiagnostic(state.__CHOKUDA_BOOT_ERROR__ || state.__CHOKUDA_BOOT_STAGE__ || 'unknown-stage');
+      setTimedOut(true);
+    }, 12_000);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (timedOut) return <main className="page-frame"><section className="page-content" style={{ display: 'grid', minHeight: '70vh', alignContent: 'center', justifyItems: 'center', gap: 14, textAlign: 'center' }}>
+    <h1>Не удалось завершить запуск CHOKUDA</h1>
+    <p>Проверьте соединение и попробуйте обновить приложение.</p>
+    <code style={{ maxWidth: 'min(100%, 360px)', overflowWrap: 'anywhere', fontSize: 12 }}>CHK-BOOT-006: {diagnostic}</code>
+    <button type="button" onClick={() => window.location.reload()} style={{ border: 0, borderRadius: 999, background: 'var(--accent)', color: '#171717', padding: '13px 22px', fontWeight: 700 }}>Обновить приложение</button>
+  </section></main>;
   return <main className="page-frame"><div className="page-content"><div className="loading-stack"><span className="skeleton-shimmer loading-skeleton loading-skeleton--title" /><span className="skeleton-shimmer loading-skeleton" />{Array.from({ length: 8 }, (_, i) => <span className="skeleton-shimmer loading-skeleton loading-skeleton--card" key={i} />)}<span className="sr-only">{t('loading')}</span></div></div></main>;
 }

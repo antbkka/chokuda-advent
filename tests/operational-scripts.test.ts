@@ -46,3 +46,14 @@ test('Telegram Mini App links use the root production hostname instead of the ap
   assert.ok(telegramBots.includes("url.hostname = 'chokuda.su'"));
   assert.ok(!telegramBots.includes("url.hostname = 'app.chokuda.su'"));
 });
+
+
+test('Telegram WebView boot diagnostics expose stalled startup stage and failed resources', () => {
+  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(app.includes('CHK-BOOT-006'));
+  assert.ok(app.includes('__CHOKUDA_BOOT_STAGE__'));
+  assert.ok(app.includes('__CHOKUDA_BOOT_ERROR__'));
+  assert.ok(app.includes('requesting-session-attempt-'));
+  assert.ok(html.includes('window.__CHOKUDA_BOOT_ERROR__ = diagnostic'));
+});
