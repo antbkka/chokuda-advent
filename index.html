@@ -33,12 +33,14 @@
         const retry = document.getElementById('boot-retry');
         let shown = false;
         const showError = (code, reason) => {
+          const diagnostic = String(code + ': ' + (reason || 'Причина не определена')).slice(0, 240);
+          window.__CHOKUDA_BOOT_ERROR__ = diagnostic;
           if (shown || document.getElementById('root')?.dataset.appMounted === 'true') return;
           shown = true;
           if (message) message.textContent = 'Не удалось запустить CHOKUDA.';
           if (details) {
             details.hidden = false;
-            details.textContent = code + ': ' + String(reason || 'Причина не определена').slice(0, 240);
+            details.textContent = diagnostic;
           }
           if (retry) retry.hidden = false;
         };
