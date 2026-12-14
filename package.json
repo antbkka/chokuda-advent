@@ -8,14 +8,14 @@
     "dev:web": "vite --host 127.0.0.1",
     "dev:api": "node scripts/dev-api.mjs",
     "build": "tsc -b && tsc -p tsconfig.server.json && vite build",
-    "test": "tsx --test tests/security.test.ts tests/api-access.test.ts tests/box-style.test.ts tests/collage.test.ts tests/notifications.test.ts tests/collage-download.test.ts tests/job-lock.test.ts",
+    "test": "tsx --test tests/api-client.test.ts tests/security.test.ts tests/api-access.test.ts tests/box-style.test.ts tests/collage.test.ts tests/notifications.test.ts tests/collage-download.test.ts tests/job-lock.test.ts",
     "test:shutdown": "tsx --test tests/shutdown-process.test.ts",
     "start": "node dist-server/index.js",
     "preview": "vite preview --host 127.0.0.1",
     "partner:add": "tsx scripts/create-partner.ts",
     "dev:telegram": "node scripts/dev-telegram.mjs",
     "backup": "bash scripts/backup.sh",
-    "test:ci": "tsx --test tests/security.test.ts tests/api-access.test.ts tests/box-style.test.ts tests/collage.test.ts tests/notifications.test.ts tests/collage-download.test.ts tests/collage-render-contract.test.ts tests/admin-ui-regressions.test.ts tests/welcome-dialog.test.ts tests/operational-scripts.test.ts tests/job-lock.test.ts tests/camera.test.ts tests/role-ui.test.ts tests/wish-assignment-migration.test.ts",
+    "test:ci": "tsx --test tests/api-client.test.ts tests/security.test.ts tests/api-access.test.ts tests/box-style.test.ts tests/collage.test.ts tests/notifications.test.ts tests/collage-download.test.ts tests/collage-render-contract.test.ts tests/admin-ui-regressions.test.ts tests/welcome-dialog.test.ts tests/operational-scripts.test.ts tests/job-lock.test.ts tests/camera.test.ts tests/role-ui.test.ts tests/wish-assignment-migration.test.ts",
     "load-test": "node scripts/load-test.mjs"
   },
   "dependencies": {
