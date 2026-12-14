@@ -621,11 +621,10 @@ export async function stopTelegramBots() {
 
 const localTunnelUrlFile = resolve('./data/telegram-public-url.txt');
 
-// Keep every Telegram entry point on the tested Cloudflare hostname.
-// Preserve temporary tunnel hosts used by local development.
+// Use the root hostname for production Mini Apps; preserve temporary tunnel hosts.
 function normalizeMiniAppOrigin(url: URL): URL {
-  if (url.hostname === 'chokuda.su' || url.hostname === 'www.chokuda.su') {
-    url.hostname = 'app.chokuda.su';
+  if (url.hostname === 'app.chokuda.su' || url.hostname === 'www.chokuda.su') {
+    url.hostname = 'chokuda.su';
   }
   return url;
 }
