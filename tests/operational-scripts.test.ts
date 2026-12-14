@@ -64,3 +64,12 @@ test('Telegram bridge script cannot block the main application module', () => {
   assert.match(html, /telegram-web-app\.js\?64["'] async/);
   assert.doesNotMatch(html, /telegram-web-app\.js\?64["'] defer/);
 });
+
+
+const mainEntry = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
+
+test('resuming a Telegram WebView does not force a full document reload', () => {
+  assert.doesNotMatch(mainEntry, /window\\.location\\.reload\\s*\\(/);
+  assert.doesNotMatch(mainEntry, /visibilitychange/);
+  assert.doesNotMatch(mainEntry, /event\\.persisted/);
+});
