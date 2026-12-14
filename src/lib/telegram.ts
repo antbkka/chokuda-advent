@@ -1,15 +1,34 @@
+function telegramLaunchParams(): URLSearchParams {
+  if (typeof window === 'undefined') return new URLSearchParams();
+  const search = new URLSearchParams(window.location?.search ?? '');
+  const hash = new URLSearchParams((window.location?.hash ?? '').replace(/^#/, ''));
+  // Telegram has used the URL fragment for launch parameters; check both
+  // locations to remain compatible with WebView and browser entry points.
+  for (const [key, value] of hash) if (!search.has(key)) search.set(key, value);
+  return search;
+}
+
+function hasTelegramLaunchContext(): boolean {
+  const params = telegramLaunchParams();
+  return Boolean(window.Telegram?.WebApp)
+    || params.has('tgWebAppData')
+    || params.has('tgWebAppPlatform')
+    || params.has('tgWebAppVersion');
+}
+
 export function isTelegramWebApp(): boolean {
-  // Telegram can expose its bridge before the signed launch data is populated.
-  return typeof window !== 'undefined' && Boolean(window.Telegram?.WebApp);
+  // Do not depend on the external telegram.org bridge script arriving first.
+  return typeof window !== 'undefined' && hasTelegramLaunchContext();
 }
 
 export function telegramInitData(): string {
-  return typeof window !== 'undefined' ? window.Telegram?.WebApp?.initData ?? '' : '';
+  if (typeof window === 'undefined') return '';
+  return window.Telegram?.WebApp?.initData || telegramLaunchParams().get('tgWebAppData') || '';
 }
 
 /** Wait briefly for signed Telegram launch data; never authorize with an empty value. */
 export async function waitForTelegramInitData(timeoutMs = 5_000, signal?: AbortSignal): Promise<string> {
-  if (typeof window === 'undefined' || !window.Telegram?.WebApp) return '';
+  if (typeof window === 'undefined' || !hasTelegramLaunchContext()) return '';
   const current = telegramInitData();
   if (current) return current;
   if (signal?.aborted) throw new DOMException('The operation was aborted.', 'AbortError');

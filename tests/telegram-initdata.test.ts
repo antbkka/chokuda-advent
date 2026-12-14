@@ -44,3 +44,36 @@ test('returns immediately when Telegram bridge is absent', async () => {
     else Reflect.deleteProperty(globalThis, 'window');
   }
 });
+
+test('detects Telegram launch context before the external bridge script loads', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      location: { search: '', hash: '#tgWebAppData=query_id%3D123%26hash%3Dsignature&tgWebAppVersion=8.0' },
+      setTimeout,
+      clearTimeout,
+    },
+  });
+  try {
+    assert.equal(isTelegramWebApp(), true);
+    assert.equal(telegramInitData(), 'query_id=123&hash=signature');
+    assert.equal(await waitForTelegramInitData(100), 'query_id=123&hash=signature');
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'window', original);
+    else Reflect.deleteProperty(globalThis, 'window');
+  }
+});
+
+test('does not classify a regular browser visit as Telegram', () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { location: { search: '', hash: '' } },
+  });
+  try { assert.equal(isTelegramWebApp(), false); }
+  finally {
+    if (original) Object.defineProperty(globalThis, 'window', original);
+    else Reflect.deleteProperty(globalThis, 'window');
+  }
+});
