@@ -52,13 +52,14 @@ export function errorText(error: unknown, fallback = GENERIC_ERROR) {
 }
 
 export async function api<T>(url: string, cityId: CityId, init: RequestInit = {}): Promise<T> {
-  let response: Response;
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => controller.abort(), 15_000);
   const abortFromCaller = () => controller.abort();
   init.signal?.addEventListener('abort', abortFromCaller, { once: true });
+  let phase: 'request' | 'response-body' = 'request';
+
   try {
-    response = await fetch(url, {
+    const response = await fetch(url, {
       ...init,
       signal: controller.signal,
       credentials: 'same-origin',
@@ -69,12 +70,39 @@ export async function api<T>(url: string, cityId: CityId, init: RequestInit = {}
         ...init.headers,
       },
     });
+
+    // Keep the timeout active until the complete response body has arrived.
+    // Some VPN routes deliver headers but stall while streaming the body.
+    phase = 'response-body';
+    const contentType = response.headers.get('content-type') ?? '';
+    const body = await response.text();
+    let data: (T & { error?: string }) | null = null;
+
+    if (contentType.includes('application/json') && body.length > 0) {
+      try {
+        data = JSON.parse(body) as T & { error?: string };
+      } catch {
+        if (response.ok) throw new ApiError(GENERIC_ERROR, response.status);
+      }
+    }
+
+    if (!response.ok) {
+      throw new ApiError(
+        isReadable(data?.error) ? data!.error! : messageForStatus(response.status),
+        response.status,
+      );
+    }
+    return data as T;
   } catch (error) {
-    if (controller.signal.aborted && !init.signal?.aborted) {
+    if (error instanceof ApiError) throw error;
+    if (init.signal?.aborted) throw error;
+    if (controller.signal.aborted) {
       throw new ApiError('Сервер долго не отвечает. Проверьте интернет и нажмите «Повторить».', 0);
     }
+
     console.error('[API NETWORK FAILURE]', {
       url,
+      phase,
       error: error instanceof Error ? error.message : String(error),
       online: navigator.onLine,
       origin: window.location.origin,
@@ -84,33 +112,47 @@ export async function api<T>(url: string, cityId: CityId, init: RequestInit = {}
     window.clearTimeout(timeoutId);
     init.signal?.removeEventListener('abort', abortFromCaller);
   }
-  const contentType = response.headers.get('content-type') ?? '';
-  let data: (T & { error?: string }) | null = null;
-  if (contentType.includes('application/json')) {
-    try { data = await response.json() as T & { error?: string }; }
-    catch { if (response.ok) throw new ApiError(GENERIC_ERROR, response.status); }
-  }
-  if (!response.ok) throw new ApiError(isReadable(data?.error) ? data!.error! : messageForStatus(response.status), response.status);
-  return data as T;
 }
 
-
 export async function apiBlob(url: string, cityId: CityId): Promise<Blob> {
-  const response = await fetch(url, {
-    credentials: 'same-origin',
-    headers: {
-      'X-Advent-City': cityId,
-      'X-Telegram-Init-Data': telegramInitData(),
-    },
-  });
-  if (!response.ok) {
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 15_000);
+
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      credentials: 'same-origin',
+      headers: {
+        'X-Advent-City': cityId,
+        'X-Telegram-Init-Data': telegramInitData(),
+      },
+    });
+
     const contentType = response.headers.get('content-type') ?? '';
-    const data = contentType.includes('application/json')
-      ? await response.json().catch(() => null) as { error?: string } | null
-      : null;
-    throw new ApiError(isReadable(data?.error) ? data!.error! : 'Не удалось открыть файл. Попробуйте ещё раз.', response.status);
+    const body = await response.blob();
+    if (!response.ok) {
+      let data: { error?: string } | null = null;
+      if (contentType.includes('application/json')) {
+        try { data = JSON.parse(await body.text()) as { error?: string }; } catch { /* Use the safe fallback below. */ }
+      }
+      throw new ApiError(isReadable(data?.error) ? data!.error! : 'Не удалось открыть файл. Попробуйте ещё раз.', response.status);
+    }
+    return body;
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (controller.signal.aborted) {
+      throw new ApiError('Сервер долго не отвечает. Проверьте интернет и попробуйте снова.', 0);
+    }
+    console.error('[API BLOB NETWORK FAILURE]', {
+      url,
+      error: error instanceof Error ? error.message : String(error),
+      online: navigator.onLine,
+      origin: window.location.origin,
+    });
+    throw new ApiError(NETWORK_ERROR, 0);
+  } finally {
+    window.clearTimeout(timeoutId);
   }
-  return response.blob();
 }
 
 export function cityLabel(city: CityId, language: 'ru' | 'en') {
