@@ -2,8 +2,8 @@ import { Component, lazy, Suspense, useEffect, useState, type ErrorInfo, type Re
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { themeParams, viewport } from '@telegram-apps/sdk-react';
 import type { CityId } from './lib/api';
-import { isTelegramWebApp } from './lib/telegram';
-import { api, type UserSession } from './lib/api';
+import { isTelegramWebApp, waitForTelegramInitData } from './lib/telegram';
+import { api, ApiError, type UserSession } from './lib/api';
 import { ThemeRuntime, SnowLayer } from './components/AppShell';
 import { ToastProvider } from './components/ui';
 import { useT } from './lib/i18n';
@@ -19,15 +19,9 @@ const validCity = (city: string | undefined): city is CityId => city === 'rostov
 
 export default function App() {
   useEffect(() => {
-    // Only hide the static boot fallback after React has committed the app.
-    // Marking it before createRoot().render() masks startup failures on iOS.
     document.getElementById('root')?.setAttribute('data-app-mounted', 'true');
     document.getElementById('root')?.setAttribute('data-appMounted', 'true');
-
     if (!isTelegramWebApp()) return;
-
-    // Mount optional SDK components independently: an unsupported viewport or
-    // theme event must not prevent Telegram from receiving the ready signal.
     for (const [name, mount] of [
       ['themeParams', () => themeParams.mount()],
       ['viewport', () => viewport.mount()],
@@ -35,7 +29,6 @@ export default function App() {
       try { mount(); }
       catch (error) { console.warn(`Telegram SDK ${name} mount failed.`, error); }
     }
-
     try { viewport.expand(); }
     catch (error) { console.warn('Telegram viewport expansion failed.', error); }
   }, []);
@@ -44,15 +37,12 @@ export default function App() {
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false, diagnostic: '' };
-
   static getDerivedStateFromError(error: Error) {
     return { failed: true, diagnostic: `${error.name}: ${error.message}`.slice(0, 240) };
   }
-
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('CHOKUDA Mini App render failed.', error, info.componentStack);
   }
-
   render() {
     if (this.state.failed) {
       return <main className="page-frame"><section className="page-content" style={{ display: 'grid', minHeight: '70vh', alignContent: 'center', justifyItems: 'center', gap: 14, textAlign: 'center' }}>
@@ -70,9 +60,7 @@ function AnimatedRoutes() {
   const setCurrentCity = useUiStore((state) => state.setCurrentCity);
   const cityMatch = location.pathname.match(/^\/(rostov|krasnodar)(?:\/|$)/);
   const cityId = cityMatch?.[1] as CityId | undefined;
-  useEffect(() => {
-    if (cityId) setCurrentCity(cityId);
-  }, [cityId, setCurrentCity]);
+  useEffect(() => { if (cityId) setCurrentCity(cityId); }, [cityId, setCurrentCity]);
   return <>{cityId && <NotificationCenter cityId={cityId} />}<div className="route-transition" key={location.pathname}><Suspense fallback={<LoadingPage />}><Routes location={location}>
     <Route path="/" element={<Navigate to="/rostov" replace />} />
     <Route path="/:city" element={<CityCalendar />} />
@@ -91,8 +79,6 @@ function CityCalendar() {
   if (session === undefined) return <LoadingPage />;
   if (session?.partner?.role === 'organizer') return <Navigate to={`/${city}/admin`} replace />;
   if (session?.partner?.role === 'partner' || session?.partner?.role === 'staff') return <Navigate to={`/${city}/partner`} replace />;
-  // Resolve the account role before requesting the participant calendar.
-  // This avoids a guaranteed 403 calendar request for partner/admin accounts.
   return <CalendarPage cityId={city} />;
 }
 function CityMail() {
@@ -118,18 +104,13 @@ function CityAdmin() {
   const session = useCitySession(city);
   if (!validCity(city)) return <Navigate to="/rostov" replace />;
   if (session === undefined) return <LoadingPage />;
-  return session?.partner?.role === 'organizer'
-    ? <AdminPage cityId={city} />
-    : <Navigate to={`/${city}`} replace />;
+  return session?.partner?.role === 'organizer' ? <AdminPage cityId={city} /> : <Navigate to={`/${city}`} replace />;
 }
 function CityPartner() {
   const { city } = useParams();
   const session = useCitySession(city);
   if (!validCity(city)) return <Navigate to="/rostov" replace />;
   if (session === undefined) return <LoadingPage />;
-  // /:city/partner is also the participant/organizer profile route. PartnerPage
-  // renders a role-appropriate profile for users and organizers, and the
-  // partner workspace only for accounts with the partner role.
   return <PartnerPage cityId={city} />;
 }
 
@@ -138,21 +119,59 @@ function useCitySession(city: string | undefined) {
   const setUser = useUiStore((state) => state.setUser);
   useEffect(() => {
     if (!validCity(city) || !isTelegramWebApp()) { setSession(null); setUser(null); return; }
-    void api<UserSession>('/api/auth/session', city).then((result) => {
-      setSession(result);
-      if (result.partner) setUser({ id: result.partner.id, name: result.partner.name, role: result.partner.role, isSuperadmin: result.partner.isSuperadmin, photoUrl: result.partner.photoUrl });
-      else if (result.user) setUser({ id: result.user.id, name: result.user.name, role: 'user', photoUrl: result.user.photoUrl });
-      else setUser(null);
-    }).catch((error: unknown) => {
-      console.warn('[AUTH SESSION FAILURE]', {
-        city,
-        error: error instanceof Error ? error.message : String(error),
-        online: navigator.onLine,
-        origin: window.location.origin,
-      });
-      setSession(null);
-      setUser(null);
-    });
+    const controller = new AbortController();
+    let active = true;
+
+    const loadSession = async () => {
+      try {
+        const initData = await waitForTelegramInitData(5_000, controller.signal);
+        if (!active) return;
+        if (!initData) {
+          console.warn('[AUTH INIT DATA MISSING]', { city, telegramBridge: true, online: navigator.onLine, origin: window.location.origin });
+          setSession(null);
+          setUser(null);
+          return;
+        }
+
+        for (let attempt = 1; attempt <= 3; attempt += 1) {
+          try {
+            const result = await api<UserSession>('/api/auth/session', city, { signal: controller.signal });
+            if (!active) return;
+            setSession(result);
+            if (result.partner) setUser({ id: result.partner.id, name: result.partner.name, role: result.partner.role, isSuperadmin: result.partner.isSuperadmin, photoUrl: result.partner.photoUrl });
+            else if (result.user) setUser({ id: result.user.id, name: result.user.name, role: 'user', photoUrl: result.user.photoUrl });
+            else setUser(null);
+            return;
+          } catch (error) {
+            if (controller.signal.aborted || !active) return;
+            const transient = error instanceof ApiError && error.status === 0;
+            if (!transient || attempt === 3) throw error;
+            const delayMs = attempt * 700;
+            console.warn('[AUTH SESSION RETRY]', { city, attempt, delayMs });
+            await new Promise<void>((resolve, reject) => {
+              const timer = window.setTimeout(resolve, delayMs);
+              const onAbort = () => {
+                window.clearTimeout(timer);
+                reject(new DOMException('The operation was aborted.', 'AbortError'));
+              };
+              controller.signal.addEventListener('abort', onAbort, { once: true });
+            });
+          }
+        }
+      } catch (error) {
+        if (controller.signal.aborted || !active) return;
+        console.warn('[AUTH SESSION FAILURE]', {
+          city,
+          error: error instanceof Error ? error.message : String(error),
+          online: navigator.onLine,
+          origin: window.location.origin,
+        });
+        setSession(null);
+        setUser(null);
+      }
+    };
+    void loadSession();
+    return () => { active = false; controller.abort(); };
   }, [city, setUser]);
   return session;
 }

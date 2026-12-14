@@ -1,5 +1,48 @@
 export function isTelegramWebApp(): boolean {
-  return typeof window !== 'undefined' && Boolean(window.Telegram?.WebApp?.initData);
+  // Telegram can expose its bridge before the signed launch data is populated.
+  return typeof window !== 'undefined' && Boolean(window.Telegram?.WebApp);
+}
+
+export function telegramInitData(): string {
+  return typeof window !== 'undefined' ? window.Telegram?.WebApp?.initData ?? '' : '';
+}
+
+/** Wait briefly for signed Telegram launch data; never authorize with an empty value. */
+export async function waitForTelegramInitData(timeoutMs = 5_000, signal?: AbortSignal): Promise<string> {
+  if (typeof window === 'undefined' || !window.Telegram?.WebApp) return '';
+  const current = telegramInitData();
+  if (current) return current;
+  if (signal?.aborted) throw new DOMException('The operation was aborted.', 'AbortError');
+
+  return new Promise<string>((resolve, reject) => {
+    let timer: number | undefined;
+    let finished = false;
+    const startedAt = Date.now();
+    const cleanup = () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    };
+    const finish = (value: string) => {
+      if (finished) return;
+      finished = true;
+      cleanup();
+      resolve(value);
+    };
+    const onAbort = () => {
+      if (finished) return;
+      finished = true;
+      cleanup();
+      reject(new DOMException('The operation was aborted.', 'AbortError'));
+    };
+    const check = () => {
+      const initData = telegramInitData();
+      if (initData) return finish(initData);
+      if (Date.now() - startedAt >= timeoutMs) return finish('');
+      timer = window.setTimeout(check, 100);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    timer = window.setTimeout(check, 100);
+  });
 }
 
 declare global {
@@ -24,7 +67,6 @@ export async function downloadFileFromMiniApp(url: string, fileName: string): Pr
   const webApp = typeof window !== 'undefined' ? window.Telegram?.WebApp : undefined;
   const supportsNativeDownload = typeof webApp?.downloadFile === 'function'
     && (!webApp.isVersionAtLeast || webApp.isVersionAtLeast('8.0'));
-
   if (supportsNativeDownload && webApp?.downloadFile) {
     const accepted = await new Promise<boolean>((resolve) => {
       let settled = false;
@@ -35,17 +77,11 @@ export async function downloadFileFromMiniApp(url: string, fileName: string): Pr
         resolve(value);
       };
       const fallbackTimer = window.setTimeout(() => finish(false), 8000);
-      try {
-        webApp.downloadFile!({ url, file_name: fileName }, finish);
-      } catch {
-        finish(false);
-      }
+      try { webApp.downloadFile!({ url, file_name: fileName }, finish); }
+      catch { finish(false); }
     });
     if (accepted) return 'telegram';
   }
-
-  // Fetch the signed URL into a Blob so the browser's download attribute also works
-  // when the original URL is cross-origin or served with inline content disposition.
   const response = await fetch(url, { credentials: 'omit', cache: 'no-store' });
   if (!response.ok) throw new Error(`Не удалось скачать коллаж (HTTP ${response.status}).`);
   const blob = await response.blob();
@@ -59,21 +95,12 @@ export async function downloadFileFromMiniApp(url: string, fileName: string): Pr
     document.body.appendChild(link);
     link.click();
     link.remove();
-  } finally {
-    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
-  }
+  } finally { window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000); }
   return 'browser';
 }
 
-
-/**
- * Downloads a file that has already been fetched through the authenticated same-origin API.
- * This avoids a second cross-origin fetch of a short-lived signed URL from Telegram WebView.
- */
 export function downloadBlobFromMiniApp(blob: Blob, fileName: string): void {
-  if (!(blob instanceof Blob) || blob.size === 0) {
-    throw new Error('Файл коллажа пустой или недоступен.');
-  }
+  if (!(blob instanceof Blob) || blob.size === 0) throw new Error('Файл коллажа пустой или недоступен.');
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = objectUrl;
@@ -81,9 +108,8 @@ export function downloadBlobFromMiniApp(blob: Blob, fileName: string): void {
   link.rel = 'noopener';
   link.style.display = 'none';
   document.body.appendChild(link);
-  try {
-    link.click();
-  } finally {
+  try { link.click(); }
+  finally {
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
   }
