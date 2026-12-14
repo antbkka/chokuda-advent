@@ -39,6 +39,6 @@ test('non-critical notifications do not compete with the initial calendar load',
 
 test('Telegram bridge script loads asynchronously and does not block the app module', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(html, /telegram-web-app\\.js\\?64" async/);
-  assert.doesNotMatch(html, /telegram-web-app\\.js\\?64" defer/);
+  assert.match(html, /telegram-web-app\.js\?64" async/);
+  assert.doesNotMatch(html, /telegram-web-app\.js\?64" defer/);
 });
