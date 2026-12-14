@@ -139,13 +139,11 @@ test('Krasnodar /start does not wait for remote sticker-set requests and falls b
 });
 
 
-test('Telegram Mini App refreshes when iOS restores a suspended WebView', () => {
+test('Telegram WebView resume does not force a full document reload', () => {
  const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
- assert.ok(main.includes("window.Telegram?.WebApp"));
- assert.ok(main.includes("document.addEventListener('visibilitychange'"));
- assert.ok(main.includes('wasHiddenFor > 1_500'));
- assert.ok(main.includes("window.addEventListener('pageshow'"));
- assert.ok(main.includes('if (event.persisted) window.location.reload()'));
+ assert.doesNotMatch(main, /document\.addEventListener\(['"]visibilitychange['"]/);
+ assert.doesNotMatch(main, /window\.addEventListener\(['"]pageshow['"]/);
+ assert.doesNotMatch(main, /window\.location\.reload\(\)/);
 });
 
 test('Telegram launch readiness is signalled before React mounts', () => {
