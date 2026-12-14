@@ -6,7 +6,8 @@
     <meta name="theme-color" content="#FFF8EE" />
     <meta name="description" content="CHOKUDA — городской адвент-календарь с подарками и предложениями локальных заведений." />
     <title>CHOKUDA — календарь подарков</title>
-    <script src="https://telegram.org/js/telegram-web-app.js?64"></script>
+    <!-- Telegram bridge is optional during first paint and must not block the app module. -->
+    <script src="https://telegram.org/js/telegram-web-app.js?64" async></script>
     <link rel="preload" href="/fonts/manrope-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/unbounded-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <script>
@@ -18,7 +19,42 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main id="boot-fallback" role="status" style="min-height:100vh;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;background:#fff8ee;color:#24211d;font-family:Arial,sans-serif">
+        <strong style="font-size:24px;letter-spacing:.04em">CHOKUDA</strong>
+        <span id="boot-message">Loading calendar…</span>
+        <span id="boot-error" hidden style="max-width:320px;font-size:12px;line-height:1.5;overflow-wrap:anywhere"></span>
+        <button id="boot-retry" type="button" hidden onclick="window.location.reload()" style="border:0;border-radius:999px;background:#fff000;padding:12px 22px;font-weight:700">Reload app</button>
+      </main>
+    </div>
+    <script>
+      (() => {
+        const message = document.getElementById('boot-message');
+        const details = document.getElementById('boot-error');
+        const retry = document.getElementById('boot-retry');
+        let shown = false;
+        const showError = (code, reason) => {
+          const diagnostic = String(code + ': ' + (reason || 'Unknown reason')).slice(0, 240);
+          window.__CHOKUDA_BOOT_ERROR__ = diagnostic;
+          if (shown || document.getElementById('root')?.dataset.appMounted === 'true') return;
+          shown = true;
+          if (message) message.textContent = 'CHOKUDA could not start.';
+          if (details) { details.hidden = false; details.textContent = diagnostic; }
+          if (retry) retry.hidden = false;
+        };
+        window.addEventListener('error', (event) => {
+          const target = event.target;
+          if (target && target !== window && ('src' in target || 'href' in target)) {
+            showError('CHK-BOOT-002', 'Resource failed: ' + (target.src || target.href || target.tagName));
+            return;
+          }
+          showError('CHK-BOOT-003', event.message || 'JavaScript error');
+        }, true);
+        window.addEventListener('unhandledrejection', (event) => showError('CHK-BOOT-004', event.reason?.message || event.reason || 'Unhandled promise rejection'));
+        window.setTimeout(() => showError('CHK-BOOT-005', 'Application did not finish startup within 15 seconds'), 15000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
+

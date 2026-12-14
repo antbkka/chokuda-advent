@@ -1,5 +1,41 @@
+function telegramLaunchParams(): URLSearchParams {
+  if (typeof window === 'undefined') return new URLSearchParams();
+  const search = new URLSearchParams(window.location?.search ?? '');
+  const hash = new URLSearchParams((window.location?.hash ?? '').replace(/^#/, ''));
+  for (const [key, value] of hash) if (!search.has(key)) search.set(key, value);
+  return search;
+}
+
+function hasTelegramLaunchContext(): boolean {
+  const params = telegramLaunchParams();
+  return Boolean(window.Telegram?.WebApp) || params.has('tgWebAppData') || params.has('tgWebAppPlatform') || params.has('tgWebAppVersion');
+}
+
 export function isTelegramWebApp(): boolean {
-  return typeof window !== 'undefined' && Boolean(window.Telegram?.WebApp?.initData);
+  return typeof window !== 'undefined' && hasTelegramLaunchContext();
+}
+
+export function telegramInitData(): string {
+  if (typeof window === 'undefined') return '';
+  return window.Telegram?.WebApp?.initData || telegramLaunchParams().get('tgWebAppData') || '';
+}
+
+export async function waitForTelegramInitData(timeoutMs = 5_000, signal?: AbortSignal): Promise<string> {
+  if (typeof window === 'undefined' || !hasTelegramLaunchContext()) return '';
+  const current = telegramInitData();
+  if (current) return current;
+  if (signal?.aborted) throw new DOMException('The operation was aborted.', 'AbortError');
+  return new Promise((resolve, reject) => {
+    let timer: number | undefined;
+    let done = false;
+    const startedAt = Date.now();
+    const cleanup = () => { if (timer !== undefined) window.clearTimeout(timer); signal?.removeEventListener('abort', onAbort); };
+    const finish = (value: string) => { if (done) return; done = true; cleanup(); resolve(value); };
+    const onAbort = () => { if (done) return; done = true; cleanup(); reject(new DOMException('The operation was aborted.', 'AbortError')); };
+    const check = () => { const data = telegramInitData(); if (data) return finish(data); if (Date.now() - startedAt >= timeoutMs) return finish(''); timer = window.setTimeout(check, 100); };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    timer = window.setTimeout(check, 100);
+  });
 }
 
 declare global {
@@ -88,3 +124,4 @@ export function downloadBlobFromMiniApp(blob: Blob, fileName: string): void {
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
   }
 }
+

@@ -9,12 +9,11 @@ import { createSession, db, ensureUser, hashSessionToken } from './db.js';
 import { validateTelegramInitData } from './telegram-auth.js';
 import { parseSuperAdminTelegramIds } from './admin-config.js';
 import { DEFAULT_ANIMATION, DEFAULT_BOX_TYPE, isBoxType, isOpeningAnimation } from './advent-style.js';
-import { deliverApprovedWishes, generateCollagesForCity, isCollageOpen, sendCollage, startCollageScheduler, startNotificationScheduler, startWishDeliveryScheduler, stopTelegramBots, stopWishDeliveryScheduler } from './bots.js';
+import { deliverApprovedWishes, generateCollagePreviewForUser, generateCollagesForCity, isCollageOpen, sendCollage, startCollageScheduler, startNotificationScheduler, startWishDeliveryScheduler, stopTelegramBots, stopWishDeliveryScheduler } from './bots.js';
 import { unlink } from 'node:fs/promises';
 import { createStaffModerationNotification, getUserNotifications, markUserNotificationRead } from './notifications.js';
 import { createPartnerInvitation } from './invitations.js';
 import { createCollageDownloadToken, verifyCollageDownloadToken, type CollageDownloadPurpose } from './collage-download.js';
-import { extractCollagePages } from './collage-render.js';
 
 const app = express();
 type AsyncHandler = (req: express.Request, res: express.Response, next: express.NextFunction) => Promise<unknown>;
@@ -596,28 +595,6 @@ function sendCollageInline(res: express.Response, storagePath: string) {
   });
 }
 
-/** Number of printable pages inside a stored collage PDF (0 when unreadable). */
-function collagePageCount(storagePath: string) {
-  try { return extractCollagePages(readFileSync(safePhotoPath(storagePath))).length; }
-  catch { return 0; }
-}
-
-/**
- * Telegram WebViews (Android, some iOS builds) cannot render a PDF inside an
- * iframe and show an empty white frame. The preview therefore displays each
- * PDF page as a regular JPEG image; the PDF download itself is unchanged.
- */
-function sendCollagePage(res: express.Response, storagePath: string, page: number) {
-  let pages: Buffer[];
-  try { pages = extractCollagePages(readFileSync(safePhotoPath(storagePath))); }
-  catch { return res.status(404).json({ error: 'Файл коллажа не найден.' }); }
-  const image = pages[page - 1];
-  if (!image) return res.status(404).json({ error: 'Страница коллажа не найдена.' });
-  res.setHeader('Cache-Control', 'private, no-store');
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.type('image/jpeg').send(image);
-}
-
 app.post('/api/holiday/photos', requireUser, asyncHandler(async (req, res) => {
   const userId = res.locals.user.id as number;
   const cityId = req.header('x-advent-city') as string;
@@ -695,10 +672,10 @@ app.get('/api/holiday/collages/:id/download-link', requireUser, (req, res) => {
   const collageId = Number(req.params.id);
   if (!Number.isSafeInteger(collageId) || collageId < 1) return res.status(400).json({ error: 'Некорректный коллаж.' });
   if (!isCollageOpen(cityId)) return res.status(404).json({ error: 'Коллаж откроется 31 декабря.' });
-  const collage = db.prepare("SELECT id, storage_path FROM collages WHERE id = ? AND city_id = ? AND user_id = ? AND status = 'ready' AND storage_path LIKE '%.pdf'")
-    .get(collageId, cityId, res.locals.user.id) as { id: number; storage_path: string } | undefined;
+  const collage = db.prepare("SELECT id FROM collages WHERE id = ? AND city_id = ? AND user_id = ? AND status = 'ready' AND storage_path LIKE '%.pdf'")
+    .get(collageId, cityId, res.locals.user.id) as { id: number } | undefined;
   if (!collage) return res.status(404).json({ error: 'Коллаж не найден.' });
-  try { res.json({ url: collageDownloadUrl(req, cityId, collageId, 'participant', res.locals.user.id as number), pageCount: collagePageCount(collage.storage_path) }); }
+  try { res.json({ url: collageDownloadUrl(req, cityId, collageId, 'participant', res.locals.user.id as number) }); }
   catch (error) { console.error('Could not create participant collage download URL', error); res.status(503).json({ error: 'Скачивание коллажа временно недоступно.' }); }
 });
 
@@ -861,15 +838,6 @@ app.get('/api/partner/holiday/photos/:id/file', requirePartner, requireOrganizer
   res.sendFile(safePhotoPath(photo.storage_path));
 });
 
-<<<<<<< HEAD
-app.patch('/api/partner/holiday/photos/:id', requirePartner, requireOrganizer, (req, res) => {
-  const cityId = (res.locals.partner as Partner).city_id;
-  const status = String(req.body?.status ?? '');
-  if (!['accepted', 'rejected'].includes(status)) return res.status(400).json({ error: 'Выберите одобрение или отклонение фотографии.' });
-  const result = db.prepare('UPDATE photo_submissions SET status = ? WHERE id = ? AND city_id = ?').run(status, Number(req.params.id), cityId);
-  if (!result.changes) return res.status(404).json({ error: 'Фотография не найдена.' });
-  res.json({ updated: true, status });
-=======
 app.post('/api/partner/holiday/collages/test-generate', requirePartner, requireOrganizer, (req, res) => {
   const partner = res.locals.partner as Partner;
   const userId = Number(req.body?.userId);
@@ -882,7 +850,6 @@ app.post('/api/partner/holiday/collages/test-generate', requirePartner, requireO
     console.error(`[collage:${partner.city_id}] isolated preview generation failed for user ${userId}`, error);
     res.status(422).json({ error: `Не удалось создать тестовый PDF: ${message}` });
   }
->>>>>>> d844080e53772ee356e9f52b99a6f0ded12166c4
 });
 
 app.post('/api/partner/holiday/collages/generate', requirePartner, requireOrganizer, asyncHandler(async (_req, res) => {
@@ -916,10 +883,10 @@ app.get('/api/partner/holiday/collages/:id/download-link', requirePartner, requi
   const partner = res.locals.partner as Partner;
   const collageId = Number(req.params.id);
   if (!Number.isSafeInteger(collageId) || collageId < 1) return res.status(400).json({ error: 'Некорректный коллаж.' });
-  const collage = db.prepare("SELECT id, storage_path FROM collages WHERE id = ? AND city_id = ? AND status = 'ready' AND storage_path LIKE '%.pdf'")
-    .get(collageId, partner.city_id) as { id: number; storage_path: string } | undefined;
+  const collage = db.prepare("SELECT id FROM collages WHERE id = ? AND city_id = ? AND status = 'ready' AND storage_path LIKE '%.pdf'")
+    .get(collageId, partner.city_id) as { id: number } | undefined;
   if (!collage) return res.status(404).json({ error: 'Готовый коллаж не найден.' });
-  try { res.json({ url: collageDownloadUrl(req, partner.city_id, collageId, 'admin', partner.id), pageCount: collagePageCount(collage.storage_path) }); }
+  try { res.json({ url: collageDownloadUrl(req, partner.city_id, collageId, 'admin', partner.id) }); }
   catch (error) { console.error('Could not create admin collage download URL', error); res.status(503).json({ error: 'Скачивание коллажа временно недоступно.' }); }
 });
 
@@ -942,11 +909,6 @@ app.get('/api/collage-download/:cityId/:id/:purpose/:token', (req, res) => {
     const partner = db.prepare("SELECT id FROM partners WHERE id = ? AND city_id = ? AND role = 'organizer' AND active = 1 AND COALESCE(status, 'active') = 'active'")
       .get(claims.principalId, cityId) as { id: number } | undefined;
     if (!partner) return res.status(403).json({ error: 'Административный доступ отозван.' });
-  }
-  const page = Number(req.query.page);
-  if (req.query.page !== undefined) {
-    if (!Number.isSafeInteger(page) || page < 1 || page > 500) return res.status(400).json({ error: 'Некорректный номер страницы.' });
-    return sendCollagePage(res, collage.storage_path, page);
   }
   if (req.query.view === '1') sendCollageInline(res, collage.storage_path);
   else sendCollageDownload(res, collage.storage_path, collageId);
@@ -1082,3 +1044,4 @@ export function shutdown(signal = 'manual') {
 
 process.once('SIGINT', () => { void shutdown('SIGINT'); });
 process.once('SIGTERM', () => { void shutdown('SIGTERM'); });
+

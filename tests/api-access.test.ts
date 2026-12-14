@@ -377,11 +377,7 @@ async function errorHandlingScenario() {
   const malformedJson = await fetch(`${baseUrl}/api/partner/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Advent-City': 'rostov' }, body: '{' });
   assert.equal(malformedJson.status, 400);
   assert.deepEqual(await malformedJson.json(), { error: 'Некорректный JSON в теле запроса.' });
-<<<<<<< HEAD
   const oversizedJson = await fetch(`${baseUrl}/api/partner/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Advent-City': 'rostov' }, body: JSON.stringify({ payload: 'x'.repeat(14 * 1024 * 1024 + 1) }) });
-=======
-  const oversizedJson = await fetch(`${baseUrl}/api/partner/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Advent-City': 'rostov' }, body: JSON.stringify({ payload: 'x'.repeat(15 * 1024 * 1024 + 1) }) });
->>>>>>> d844080e53772ee356e9f52b99a6f0ded12166c4
   assert.equal(oversizedJson.status, 413);
   assert.deepEqual(await oversizedJson.json(), { error: 'Размер запроса слишком большой.' });
   const afterParserFailure = await fetch(`${baseUrl}/api/health`);
@@ -393,17 +389,10 @@ async function crossCityIsolationScenario() {
   database.prepare("INSERT INTO partners(city_id, name, username, password_hash, telegram_id, role) VALUES ('krasnodar', ?, ?, 'telegram-only', ?, 'partner')").run('Krasnodar partner', 'kras-partner', String(krasPartnerId));
   const rostovStaffResponse = await cityRequest('rostov', '/api/partner/staff', rostovOrganizerId);
   assert.equal(rostovStaffResponse.status, 200);
-<<<<<<< HEAD
   const rostovVisibleStaff = await rostovStaffResponse.json() as { role: string; isSuperadmin: boolean; name: string }[];
   // A superadmin sees all Rostov team members (including other superadmins); the key cross-city
   // isolation check is that the Krasnodar partner (kras-partner) is never visible here.
   assert.ok(!rostovVisibleStaff.some((member) => member.name === 'Krasnodar partner'), 'Rostov administrator must not see Krasnodar team members');
-=======
-  const rostovVisibleStaff = await rostovStaffResponse.json() as { telegram_id: string; role: string; isSuperadmin: boolean }[];
-  assert.deepEqual(new Set(rostovVisibleStaff.map((member) => member.telegram_id)), new Set([String(adminId), String(partnerId), String(rostovOrganizerId)]), 'Rostov administrator sees all Rostov staff and never Krasnodar staff');
-  assert.ok(rostovVisibleStaff.some((member) => member.telegram_id === String(partnerId) && member.role === 'partner' && !member.isSuperadmin), 'Rostov partner remains visible as regular staff');
-  assert.ok(rostovVisibleStaff.filter((member) => [String(adminId), String(rostovOrganizerId)].includes(member.telegram_id)).every((member) => member.role === 'organizer' && member.isSuperadmin), 'Rostov superadmins retain organizer access');
->>>>>>> d844080e53772ee356e9f52b99a6f0ded12166c4
   const attemptAdminInvite = await cityRequest('rostov', '/api/partner/invitations', rostovOrganizerId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Forbidden admin invite', role: 'organizer' }) });
   assert.equal(attemptAdminInvite.status, 400, 'administrator invitations are disabled');
   const krasPartner = database.prepare('SELECT id FROM partners WHERE telegram_id = ? AND city_id = ?').get(String(krasPartnerId), 'krasnodar') as { id: number };

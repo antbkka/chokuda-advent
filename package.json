@@ -9,6 +9,7 @@
     "dev:api": "node scripts/dev-api.mjs",
     "build": "tsc -b && tsc -p tsconfig.server.json && vite build",
     "test": "tsx --test tests/security.test.ts tests/api-access.test.ts tests/box-style.test.ts tests/collage.test.ts tests/notifications.test.ts tests/collage-download.test.ts",
+    "test:ci": "tsx --test tests/telegram-initdata.test.ts tests/api-client.test.ts tests/security.test.ts tests/api-access.test.ts tests/box-style.test.ts tests/collage.test.ts tests/notifications.test.ts tests/collage-download.test.ts",
     "test:shutdown": "tsx --test tests/shutdown-process.test.ts",
     "start": "node dist-server/index.js",
     "preview": "vite preview --host 127.0.0.1",
