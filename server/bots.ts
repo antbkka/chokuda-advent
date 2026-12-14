@@ -192,7 +192,7 @@ function notificationMiniAppUrl(cityId: string, target: 'camera' | 'mail' | 'cal
   const base = tunnel || process.env.PUBLIC_APP_URL || city?.mini_app_url || '';
   if (!base) return undefined;
   try {
-    const url = new URL(base);
+    const url = normalizeMiniAppOrigin(new URL(base));
     if (url.protocol !== 'https:') return undefined;
     // The user-facing mail route is /:city/holiday; the notification type is 'mail'.
     url.pathname = target.startsWith('admin-') ? `/${cityId}/admin` : target === 'calendar' ? `/${cityId}` : `/${cityId}/${target === 'mail' ? 'holiday' : 'camera'}`;
@@ -621,12 +621,21 @@ export async function stopTelegramBots() {
 
 const localTunnelUrlFile = resolve('./data/telegram-public-url.txt');
 
+// Keep every Telegram entry point on the tested Cloudflare hostname.
+// Preserve temporary tunnel hosts used by local development.
+function normalizeMiniAppOrigin(url: URL): URL {
+  if (url.hostname === 'chokuda.su' || url.hostname === 'www.chokuda.su') {
+    url.hostname = 'app.chokuda.su';
+  }
+  return url;
+}
+
 function makeMiniAppUrl(cityId: string, configuredUrl: string | null): string | undefined {
   const localUrl = existsSync(localTunnelUrlFile) ? readFileSync(localTunnelUrlFile, 'utf8').trim() : '';
   const appUrl = localUrl || configuredUrl || process.env.PUBLIC_APP_URL;
   if (!appUrl) return undefined;
   try {
-    const url = new URL(appUrl);
+    const url = normalizeMiniAppOrigin(new URL(appUrl));
     if (url.protocol !== 'https:') return undefined;
     url.pathname = `/${cityId}`;
     url.search = '';
