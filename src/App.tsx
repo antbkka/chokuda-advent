@@ -88,10 +88,11 @@ function CityCalendar() {
   const { city } = useParams();
   const session = useCitySession(city);
   if (!validCity(city)) return <Navigate to="/rostov" replace />;
+  if (session === undefined) return <LoadingPage />;
   if (session?.partner?.role === 'organizer') return <Navigate to={`/${city}/admin`} replace />;
   if (session?.partner?.role === 'partner' || session?.partner?.role === 'staff') return <Navigate to={`/${city}/partner`} replace />;
-  // Render the calendar while Telegram authentication resolves; the calendar API
-  // independently validates initData, so the two requests can run in parallel.
+  // Resolve the account role before requesting the participant calendar.
+  // This avoids a guaranteed 403 calendar request for partner/admin accounts.
   return <CalendarPage cityId={city} />;
 }
 function CityMail() {
@@ -142,7 +143,16 @@ function useCitySession(city: string | undefined) {
       if (result.partner) setUser({ id: result.partner.id, name: result.partner.name, role: result.partner.role, isSuperadmin: result.partner.isSuperadmin, photoUrl: result.partner.photoUrl });
       else if (result.user) setUser({ id: result.user.id, name: result.user.name, role: 'user', photoUrl: result.user.photoUrl });
       else setUser(null);
-    }).catch(() => { setSession(null); setUser(null); });
+    }).catch((error: unknown) => {
+      console.warn('[AUTH SESSION FAILURE]', {
+        city,
+        error: error instanceof Error ? error.message : String(error),
+        online: navigator.onLine,
+        origin: window.location.origin,
+      });
+      setSession(null);
+      setUser(null);
+    });
   }, [city, setUser]);
   return session;
 }
