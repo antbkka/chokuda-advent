@@ -39,3 +39,10 @@ test('background delivery and collage jobs use shared database leases', () => {
   assert.ok(telegramBots.includes("acquireDatabaseJobLock(db, 'collage-generation')"));
   assert.ok(telegramBots.includes('collage-send:${cityId}:${collageId}'));
 });
+
+
+test('Telegram Mini App links use the root production hostname instead of the app subdomain', () => {
+  assert.ok(telegramBots.includes("url.hostname === 'app.chokuda.su' || url.hostname === 'www.chokuda.su'"));
+  assert.ok(telegramBots.includes("url.hostname = 'chokuda.su'"));
+  assert.ok(!telegramBots.includes("url.hostname = 'app.chokuda.su'"));
+});
