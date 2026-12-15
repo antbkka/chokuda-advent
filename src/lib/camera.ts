@@ -37,6 +37,29 @@ export function choosePrimaryRearCamera<T extends { deviceId: string; label: str
   return best && best.score > 40 ? best.device.deviceId : undefined;
 }
 
+
+/**
+ * Compatibility helper used by QR scanners: briefly request camera permission,
+ * enumerate devices, and return the identified primary rear camera ID.
+ */
+export async function selectPrimaryRearCamera(): Promise<string | undefined> {
+  if (!navigator.mediaDevices?.getUserMedia || !navigator.mediaDevices.enumerateDevices) return undefined;
+  let permissionStream: MediaStream | undefined;
+  try {
+    permissionStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' } },
+      audio: false,
+    });
+    const devices = (await navigator.mediaDevices.enumerateDevices())
+      .filter((device) => device.kind === 'videoinput');
+    return choosePrimaryRearCamera(devices);
+  } catch {
+    return undefined;
+  } finally {
+    permissionStream?.getTracks().forEach((track) => track.stop());
+  }
+}
+
 const HIGH_QUALITY_VIDEO: MediaTrackConstraints = {
   width: { ideal: 2560 },
   height: { ideal: 1920 },
@@ -57,22 +80,7 @@ export async function requestCameraStream(mode: CameraMode): Promise<MediaStream
     return navigator.mediaDevices.getUserMedia({ video: { ...HIGH_QUALITY_VIDEO, facingMode: 'user' }, audio: false });
   }
 
-  if (!navigator.mediaDevices.enumerateDevices) throw new Error('MAIN_CAMERA_NOT_IDENTIFIED');
-
-  const permissionStream = await navigator.mediaDevices.getUserMedia({
-    video: { facingMode: { ideal: 'environment' } },
-    audio: false,
-  });
-
-  let mainCameraId: string | undefined;
-  try {
-    const devices: CameraDevice[] = (await navigator.mediaDevices.enumerateDevices())
-      .filter((device) => device.kind === 'videoinput');
-    mainCameraId = choosePrimaryRearCamera(devices);
-  } finally {
-    permissionStream.getTracks().forEach((track) => track.stop());
-  }
-
+  const mainCameraId = await selectPrimaryRearCamera();
   if (!mainCameraId) throw new Error('MAIN_CAMERA_NOT_IDENTIFIED');
 
   const stream = await navigator.mediaDevices.getUserMedia({
