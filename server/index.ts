@@ -10,7 +10,7 @@ import { createSession, db, ensureUser, hashSessionToken } from './db.js';
 import { validateTelegramInitData } from './telegram-auth.js';
 import { parseSuperAdminTelegramIds } from './admin-config.js';
 import { DEFAULT_ANIMATION, DEFAULT_BOX_TYPE, isBoxType, isOpeningAnimation } from './advent-style.js';
-import { deliverApprovedWishes, generateCollagePreviewForUser, generateCollagesForCity, isCollageOpen, sendCollage, startCollageScheduler, startNotificationScheduler, startWishDeliveryScheduler, stopTelegramBots, stopWishDeliveryScheduler } from './bots.js';
+import { deliverApprovedWishes, generateCollagePreviewForUser, generateCollagesForCity, isCollageOpen, sendCollage, startCollageScheduler, startNotificationScheduler, startWishDeliveryScheduler, notifyOpenedHolidayTasksNow, stopTelegramBots, stopWishDeliveryScheduler } from './bots.js';
 import { unlink } from 'node:fs/promises';
 import { createStaffModerationNotification, getUserNotifications, markUserNotificationRead } from './notifications.js';
 import { createPartnerInvitation } from './invitations.js';
@@ -924,6 +924,7 @@ app.post('/api/partner/offers', requirePartner, requireOrganizer, (req, res) => 
   try {
     const result = db.prepare(`INSERT INTO offers(city_id, door, title, description, terms, image_url, partner_id, opens_at, expires_at, max_claims, promo_code, redemption_mode, active, box_type, animation_type, redemption_format, action_url, action_label, notify_on_open)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(partner.city_id, Number(door), title.trim(), description.trim(), terms, imageUrl, Number(partnerId), opensAt, expiresAt, maxClaims, promoCode?.trim() || null, redemptionMode, active ? 1 : 0, boxType, animationType, redemptionFormat, actionUrl, String(actionLabel).trim().slice(0, 40) || 'Перейти к партнёру', active && Date.parse(opensAt) > Date.now() ? 1 : 0);
+    void notifyOpenedHolidayTasksNow().catch((error) => console.error('Immediate task notification failed.', error));
     res.status(201).json({ id: result.lastInsertRowid });
   } catch (cause) {
     return res.status(409).json({ error: 'Для этого окошка уже заведено предложение.' });
@@ -1535,6 +1536,7 @@ app.patch('/api/partner/holiday/tasks/:id', requirePartner, requireOrganizer, (r
   values.push(Number(req.params.id), cityId);
   try {
     db.prepare(`UPDATE advent_tasks SET ${updates.join(', ')} WHERE id = ? AND city_id = ?`).run(...values);
+    void notifyOpenedHolidayTasksNow().catch((error) => console.error('Immediate task notification failed.', error));
     res.json({ updated: true });
   } catch {
     res.status(409).json({ error: 'На этот день уже назначено другое задание. Выберите другой день.' });

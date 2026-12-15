@@ -214,7 +214,7 @@ export async function deliverPendingNotifications() {
       WHERE n.telegram_status IN ('pending','failed') AND n.telegram_attempts < ?
         AND NOT (n.type IN ('wish_received','editorial_wish_received') AND EXISTS (SELECT 1 FROM partners staff WHERE staff.city_id = n.city_id AND staff.telegram_id = substr(u.telegram_id, instr(u.telegram_id, ':') + 1) AND staff.active = 1 AND staff.role IN ('partner','organizer')))
         AND (n.telegram_last_attempt_at IS NULL OR datetime(n.telegram_last_attempt_at) <= datetime('now', ?))
-      ORDER BY n.created_at, n.id LIMIT 100`).all(notificationMaxAttempts, `-${notificationRetryMinutes} minutes`) as {
+      ORDER BY n.created_at, n.id LIMIT 1000`).all(notificationMaxAttempts, `-${notificationRetryMinutes} minutes`) as {
         id: number; user_id: number; city_id: string; title: string; message: string; target: 'camera' | 'mail' | 'calendar' | 'admin-mail' | 'admin-photos';
         telegram_attempts: number; telegram_id: string;
       }[];
@@ -585,9 +585,16 @@ export function startWishDeliveryScheduler() {
   }
 }
 
+/** Create and deliver notifications immediately after an organizer changes task availability. */
+export async function notifyOpenedHolidayTasksNow() {
+  const created = createNotificationsForOpenHolidayTasks() + createNotificationsForOpenedOffers();
+  const delivery = await deliverPendingNotifications();
+  return { created, ...delivery };
+}
+
 export function startNotificationScheduler() {
   if (process.env.DISABLE_NOTIFICATION_SCHEDULER === '1') return;
-  const intervalMs = Math.max(15_000, Number(process.env.NOTIFICATION_SCHEDULER_INTERVAL_MS ?? 60_000));
+  const intervalMs = Math.max(1_000, Number(process.env.NOTIFICATION_SCHEDULER_INTERVAL_MS ?? 5_000));
   const tick = async () => {
     try {
       createNotificationsForOpenHolidayTasks();
