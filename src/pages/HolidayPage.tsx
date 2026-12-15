@@ -17,6 +17,16 @@ type ReceivedWish = { source: 'participant' | 'editorial'; id: number; message: 
 type HolidayData = { photoTaskSubmissions: PhotoTaskSubmission[]; wishes: SentWish[]; receivedWishes?: ReceivedWish[]; wishesEnabled: boolean; collage: { id: number; url: string; status: string; created_at: string } | null };
 type CameraDimensions = { width: number; height: number };
 
+function cameraDiagnostic(error: unknown, stage: string): string {
+  const name = error instanceof DOMException ? error.name : error instanceof Error ? error.name || 'Error' : 'UnknownError';
+  const message = error instanceof Error ? error.message : String(error ?? 'Unknown error');
+  const codes: Record<string, string> = { NotAllowedError: 'CAM-001', SecurityError: 'CAM-002', NotFoundError: 'CAM-003', NotReadableError: 'CAM-004', OverconstrainedError: 'CAM-005', AbortError: 'CAM-006', TypeError: 'CAM-007' };
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const telegram = (window as Window & { Telegram?: { WebApp?: { version?: string; platform?: string } } }).Telegram?.WebApp;
+  const details: Record<string, string | boolean> = { code: codes[name] ?? 'CAM-000', error: name, stage, message: message.slice(0, 180), secureContext: window.isSecureContext, mediaDevices: Boolean(navigator.mediaDevices), getUserMedia: typeof navigator.mediaDevices?.getUserMedia === 'function', platform: nav.userAgentData?.platform || navigator.platform || 'unknown', userAgent: navigator.userAgent.slice(0, 180), telegramVersion: telegram?.version || 'unknown', telegramPlatform: telegram?.platform || 'unknown' };
+  return Object.entries(details).map(([key, value]) => key + ': ' + value).join('\n');
+}
+
 export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityId; section?: 'all' | 'camera' | 'mail' }) {
   const location = useLocation();
   const toast = useToast();
@@ -34,6 +44,7 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
   const [previewDimensions, setPreviewDimensions] = useState<CameraDimensions | null>(null);
   const [facing, setFacing] = useState<'user' | 'environment'>('environment');
   const [cameraError, setCameraError] = useState('');
+  const [cameraDiagnosticText, setCameraDiagnosticText] = useState('');
   const [cameraReady, setCameraReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const [collagePreview, setCollagePreview] = useState<{ previewUrl: string; pageCount: number } | null>(null);
@@ -83,6 +94,8 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
     let active = true;
     setCameraReady(false);
     setCameraError('');
+    setCameraDiagnosticText('');
+    let cameraStage = 'getUserMedia';
 
     const streamRequest = pendingCameraRequest.current;
     pendingCameraRequest.current = null;
@@ -95,6 +108,7 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
       try {
         const stream = await streamRequest;
         if (!active) { stream.getTracks().forEach((track) => track.stop()); return; }
+        cameraStage = 'attach-video';
         streamRef.current = stream;
         const video = videoRef.current;
         if (!video) {
@@ -107,10 +121,14 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
         video.playsInline = true;
         video.srcObject = stream;
         try {
+          cameraStage = 'video-play';
           await video.play();
         } catch (error) {
           console.warn('Camera video play() was rejected.', error);
-          if (active) setCameraError('Камера открылась, но изображение не запустилось. Нажмите «Перевернуть» и попробуйте снова.');
+          if (active) {
+            setCameraError('Камера открылась, но изображение не запустилось.');
+            setCameraDiagnosticText(cameraDiagnostic(error, cameraStage));
+          }
         }
       } catch (error) {
         if (active) {
@@ -127,8 +145,10 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
               : name === 'NotReadableError'
                 ? 'Камера занята другим приложением. Закройте его и попробуйте снова.'
                 : 'Не удалось запустить камеру. Закройте её и попробуйте снова.';
-          console.error('Camera initialization failed.', { name, error });
+          const diagnostic = cameraDiagnostic(error, cameraStage);
+          console.error('Camera initialization failed.', { name, error, diagnostic });
           setCameraError(message);
+          setCameraDiagnosticText(diagnostic);
         }
       }
     })();
@@ -177,6 +197,7 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
     requestCameraFromGesture(nextFacing);
     setCameraReady(false);
     setCameraError('');
+    setCameraDiagnosticText('');
     setFacing(nextFacing);
   };
 
@@ -350,7 +371,7 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
       <div className="camera-panel">
         <header className="camera-topbar"><button className="camera-close" type="button" onClick={closeCamera} aria-label="Закрыть камеру"><X /></button><div><span>День {selectedTask?.door}</span><strong>{selectedTask?.title ?? 'Твой кадр'}</strong></div><span className="camera-topbar__mark">CHOKUDA</span></header>
         <div className="camera-viewfinder">
-          {preview ? <img className="camera-preview" src={preview} alt="Предпросмотр фотографии" /> : <><video ref={videoRef} className="camera-video" playsInline muted autoPlay onLoadedData={() => setCameraReady(true)} /><div className="camera-viewfinder__corners" aria-hidden="true"><i /><i /><i /><i /></div>{cameraError && <div className="camera-error" role="alert">{cameraError}</div>}</>}
+          {preview ? <img className="camera-preview" src={preview} alt="Предпросмотр фотографии" /> : <><video ref={videoRef} className="camera-video" playsInline muted autoPlay onLoadedData={() => setCameraReady(true)} /><div className="camera-viewfinder__corners" aria-hidden="true"><i /><i /><i /><i /></div>{cameraError && <div className="camera-error" role="alert">{cameraError}{cameraDiagnosticText && <div className="camera-diagnostic"><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{cameraDiagnosticText}</pre><Button type="button" variant="secondary" onClick={() => { if (!navigator.clipboard?.writeText) { toast('Буфер обмена недоступен. Выделите текст диагностики вручную.', 'error'); return; } void navigator.clipboard.writeText(cameraDiagnosticText).then(() => toast('Диагностика скопирована.', 'success')).catch(() => toast('Не удалось скопировать. Выделите текст диагностики вручную.', 'error')); }}>Скопировать код ошибки</Button></div>}</div>}</>}
         </div>
         <footer className="camera-controls">
           {preview ? <><p>Так выглядит твой кадр?</p><div className="camera-actions"><Button variant="secondary" onClick={retakePhoto} disabled={saving}><RefreshCw size={16} /> Переснять</Button><Button onClick={() => void upload()} disabled={saving}>{saving ? 'Сохраняем…' : 'Сохранить фото'}</Button></div></> : <><div className="camera-options"><Button variant="secondary" onClick={switchCamera}><RefreshCw size={15} /> {facing === 'environment' ? 'Перевернуть' : 'Основная камера'}</Button></div><button type="button" className="camera-shutter" onClick={takePhoto} disabled={Boolean(cameraError) || !cameraReady} aria-label="Сделать снимок"><span /></button><small>{cameraReady ? 'Снимок сохранится и войдёт в итоговый коллаж' : cameraError || 'Подключаем камеру…'}</small></>}
