@@ -69,3 +69,23 @@ test('holiday photo capture preserves up to 4K source dimensions at higher WebP 
   assert.match(page, /canvas\.toDataURL\('image\/webp',\s*0\.92\)/);
   assert.match(page, /dataUrl\.startsWith\('data:image\/webp;base64,'\)/);
 });
+
+
+test('camera startup failures expose stable diagnostic codes and environment details', () => {
+  const page = readFileSync(new URL('../src/pages/HolidayPage.tsx', import.meta.url), 'utf8');
+  for (const [name, code] of [
+    ['NotAllowedError', 'CAM-001'],
+    ['SecurityError', 'CAM-002'],
+    ['NotFoundError', 'CAM-003'],
+    ['NotReadableError', 'CAM-004'],
+    ['OverconstrainedError', 'CAM-005'],
+    ['AbortError', 'CAM-006'],
+    ['TypeError', 'CAM-007'],
+  ]) {
+    assert.match(page, new RegExp(name + ": '" + code + "'"));
+  }
+  assert.match(page, /secureContext: window\.isSecureContext/);
+  assert.match(page, /telegramVersion: telegram\?\.version/);
+  assert.match(page, /cameraDiagnostic\(error, cameraStage\)/);
+  assert.match(page, /Скопировать код ошибки/);
+});
