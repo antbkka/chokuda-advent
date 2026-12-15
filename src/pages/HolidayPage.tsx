@@ -202,8 +202,8 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
     const video = videoRef.current;
     if (!video || video.videoWidth === 0 || video.videoHeight === 0) return;
     const canvas = document.createElement('canvas');
-    // Keep up to 2560 px on the long edge; do not upscale a low-res stream.
-    const scale = Math.min(1, 2560 / Math.max(video.videoWidth, video.videoHeight));
+    // Preserve the camera's native detail up to 4K on the long edge; never upscale.
+    const scale = Math.min(1, 3840 / Math.max(video.videoWidth, video.videoHeight));
     canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
     canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
     const context = canvas.getContext('2d');
@@ -211,12 +211,12 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
     // Keep the captured image in its natural orientation. The mirrored
     // selfie preview is a UI convention; it should not mirror the saved photo.
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL('image/webp', 0.86);
+    const dataUrl = canvas.toDataURL('image/webp', 0.92);
     if (!dataUrl.startsWith('data:image/webp;base64,')) {
       setCameraError('Это устройство не поддерживает сохранение фото в WebP. Обновите Telegram или используйте другое устройство.');
       return;
     }
-    if (dataUrl.length > 14 * 1024 * 1024) { setCameraError('Снимок получился слишком большим. Попробуй сделать фото ещё раз.'); return; }
+    if (dataUrl.length > 13 * 1024 * 1024) { setCameraError('Снимок получился слишком большим. Попробуй сделать фото ещё раз.'); return; }
     setPreview(dataUrl);
     setPreviewDimensions({ width: canvas.width, height: canvas.height });
     stopCamera();
