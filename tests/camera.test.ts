@@ -48,6 +48,13 @@ test('returns no exact device ID when several cameras claim to be primary', () =
   ]), undefined);
 });
 
+test('starts camera streams with minimal constraints for mobile WebView compatibility', () => {
+  const camera = readFileSync(new URL('../src/lib/camera.ts', import.meta.url), 'utf8');
+  assert.match(camera, /video:\s*\{\s*facingMode:\s*\{\s*ideal:\s*'environment'\s*\}\s*\}/);
+  assert.doesNotMatch(camera, /width:\s*\{\s*ideal:/);
+  assert.doesNotMatch(camera, /aspectRatio:\s*\{\s*ideal:/);
+});
+
 test('holiday camera capture encodes new submissions as WebP', () => {
   const page = readFileSync(new URL('../src/pages/HolidayPage.tsx', import.meta.url), 'utf8');
   assert.match(page, /canvas\.toDataURL\('image\/webp',\s*0\.86\)/);

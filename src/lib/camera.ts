@@ -57,29 +57,15 @@ export async function selectPrimaryRearCamera(): Promise<string | undefined> {
   }
 }
 
-const HIGH_QUALITY_VIDEO: MediaTrackConstraints = {
-  width: { ideal: 2560 },
-  height: { ideal: 1920 },
-  aspectRatio: { ideal: 4 / 3 },
-  frameRate: { ideal: 30, max: 30 },
-};
-
-async function setOneTimesZoom(track: MediaStreamTrack): Promise<void> {
-  try {
-    const capabilities = track.getCapabilities() as MediaTrackCapabilities & {
-      zoom?: { min: number; max: number; step?: number };
-    };
-    if (!capabilities.zoom || capabilities.zoom.min > 1 || capabilities.zoom.max < 1) return;
-    await track.applyConstraints({ advanced: [{ zoom: 1 } as MediaTrackConstraintSet] });
-  } catch {
-    // Zoom is optional and inconsistently implemented across mobile browsers.
-    // The stream remains usable when the browser does not expose this control.
-  }
-}
-
+/**
+ * Keep the initial iOS/WKWebView request deliberately minimal. Some iOS
+ * WebViews reject otherwise-valid getUserMedia requests when resolution,
+ * frame-rate or aspect-ratio preferences are included. The browser can choose
+ * the native sensor's best supported capture size without those constraints.
+ */
 async function openRearCameraStream(): Promise<MediaStream> {
   const baseStream = await navigator.mediaDevices.getUserMedia({
-    video: { ...HIGH_QUALITY_VIDEO, facingMode: { ideal: 'environment' } },
+    video: { facingMode: { ideal: 'environment' } },
     audio: false,
   });
   const baseTrack = baseStream.getVideoTracks()[0];
@@ -98,12 +84,10 @@ async function openRearCameraStream(): Promise<MediaStream> {
       const primaryId = choosePrimaryRearCamera(devices);
       if (primaryId && primaryId !== settings.deviceId) {
         const primaryStream = await navigator.mediaDevices.getUserMedia({
-          video: { ...HIGH_QUALITY_VIDEO, deviceId: { exact: primaryId } },
+          video: { deviceId: { exact: primaryId } },
           audio: false,
         });
         baseStream.getTracks().forEach((track) => track.stop());
-        const primaryTrack = primaryStream.getVideoTracks()[0];
-        if (primaryTrack) await setOneTimesZoom(primaryTrack);
         return primaryStream;
       }
     }
@@ -112,22 +96,21 @@ async function openRearCameraStream(): Promise<MediaStream> {
     // already-open environment-facing stream rather than failing the camera.
   }
 
-  await setOneTimesZoom(baseTrack);
   return baseStream;
 }
 
 /**
  * Open a camera in the most interoperable way available to the browser.
  * Prefer facingMode=environment, which lets iOS/Android camera providers pick
- * their default rear lens. Use explicit device IDs only to escape a lens that
- * is positively labelled ultra-wide and only when a unique primary is known.
+ * their default rear lens. Avoid optional resolution constraints at startup:
+ * permission and stream acquisition must work first on mobile WebViews.
  */
 export async function requestCameraStream(mode: CameraMode): Promise<MediaStream> {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('CAMERA_UNSUPPORTED');
 
   if (mode === 'user') {
     return navigator.mediaDevices.getUserMedia({
-      video: { ...HIGH_QUALITY_VIDEO, facingMode: 'user' },
+      video: { facingMode: { ideal: 'user' } },
       audio: false,
     });
   }
