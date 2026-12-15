@@ -1,5 +1,4 @@
 const FRONT_HINTS = ['front', 'user', 'selfie'];
-const ULTRAWIDE_HINTS = ['ultra', 'ultrawide', 'ultra-wide', '0.5x', '0,5x', '0.6x', '0,6x', 'super wide', 'superwide'];
 const TELE_HINTS = ['telephoto', 'tele', '3x', '2x', '5x', 'periscope'];
 const PRIMARY_HINTS = ['main', 'primary', '1x', 'wide'];
 
@@ -10,11 +9,6 @@ type CameraDevice = { deviceId: string; label: string; kind?: string };
 function isFrontCamera(labelValue: string): boolean {
   const label = labelValue.toLocaleLowerCase();
   return FRONT_HINTS.some((hint) => label.includes(hint)) || label.includes('facing front');
-}
-
-function isUltraWideCamera(labelValue: string): boolean {
-  const label = labelValue.toLocaleLowerCase();
-  return ULTRAWIDE_HINTS.some((hint) => label.includes(hint));
 }
 
 /**
@@ -107,6 +101,7 @@ async function openRearCameraStream(): Promise<MediaStream> {
   const baseTrack = baseStream.getVideoTracks()[0];
   if (!baseTrack) return baseStream;
   if (!navigator.mediaDevices.enumerateDevices) {
+    await requestHighResolution(baseTrack);
     await setOneTimesZoom(baseTrack);
     return baseStream;
   }
@@ -115,8 +110,6 @@ async function openRearCameraStream(): Promise<MediaStream> {
     const settings = baseTrack.getSettings();
     const devices = (await navigator.mediaDevices.enumerateDevices())
       .filter((device) => device.kind === 'videoinput');
-    const activeDevice = devices.find((device) => device.deviceId === settings.deviceId);
-
     // Prefer a uniquely identified primary rear camera even when the
     // browser's current label is generic. Samsung/Android WebViews may pick
     // the ultra-wide default without exposing an "ultra-wide" label.
