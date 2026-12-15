@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { choosePrimaryRearCamera } from '../src/lib/camera.js';
@@ -45,4 +46,11 @@ test('prefers explicit 1x/main lens label even when its Camera2 ID is higher', (
     device('wide', 'camera2 2, facing back 0.5x ultra wide'),
   ]);
   assert.equal(selected, 'camera3');
+});
+
+
+test('holiday camera capture encodes new submissions as WebP', () => {
+  const page = readFileSync(new URL('../src/pages/HolidayPage.tsx', import.meta.url), 'utf8');
+  assert.match(page, /canvas\.toDataURL\('image\/webp',\s*0\.86\)/);
+  assert.match(page, /dataUrl\.startsWith\('data:image\/webp;base64,'\)/);
 });
