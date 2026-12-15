@@ -58,6 +58,24 @@ export async function selectPrimaryRearCamera(): Promise<string | undefined> {
 }
 
 /**
+ * If the browser exposes a hardware/software zoom range containing 1×,
+ * explicitly reset the active rear track to 1×. This is best-effort: devices
+ * without a zoom capability keep their native default and camera startup
+ * must never fail because zoom control is unsupported.
+ */
+async function setOneTimesZoom(track: MediaStreamTrack): Promise<void> {
+  try {
+    const capabilities = track.getCapabilities() as MediaTrackCapabilities & {
+      zoom?: { min: number; max: number; step?: number };
+    };
+    if (!capabilities.zoom || capabilities.zoom.min > 1 || capabilities.zoom.max < 1) return;
+    await track.applyConstraints({ advanced: [{ zoom: 1 } as MediaTrackConstraintSet] });
+  } catch {
+    // Zoom is optional and inconsistently implemented across mobile browsers.
+  }
+}
+
+/**
  * Keep the initial iOS/WKWebView request deliberately minimal. Some iOS
  * WebViews reject otherwise-valid getUserMedia requests when resolution,
  * frame-rate or aspect-ratio preferences are included. The browser can choose
@@ -69,7 +87,11 @@ async function openRearCameraStream(): Promise<MediaStream> {
     audio: false,
   });
   const baseTrack = baseStream.getVideoTracks()[0];
-  if (!baseTrack || !navigator.mediaDevices.enumerateDevices) return baseStream;
+  if (!baseTrack) return baseStream;
+  if (!navigator.mediaDevices.enumerateDevices) {
+    await setOneTimesZoom(baseTrack);
+    return baseStream;
+  }
 
   try {
     const settings = baseTrack.getSettings();
@@ -87,6 +109,8 @@ async function openRearCameraStream(): Promise<MediaStream> {
           video: { deviceId: { exact: primaryId } },
           audio: false,
         });
+        const primaryTrack = primaryStream.getVideoTracks()[0];
+        if (primaryTrack) await setOneTimesZoom(primaryTrack);
         baseStream.getTracks().forEach((track) => track.stop());
         return primaryStream;
       }
@@ -96,6 +120,7 @@ async function openRearCameraStream(): Promise<MediaStream> {
     // already-open environment-facing stream rather than failing the camera.
   }
 
+  await setOneTimesZoom(baseTrack);
   return baseStream;
 }
 
