@@ -6,6 +6,7 @@ import { AppHeader, MobileNav } from '../components/AppShell';
 import { api, errorText, type CityId } from '../lib/api';
 import { CollagePages } from '../components/CollagePages';
 import { downloadFileFromMiniApp, isTelegramWebApp } from '../lib/telegram';
+import { requestCameraStream } from '../lib/camera';
 import { useUiStore } from '../lib/store';
 import { Button, Card, Chip, EmptyState, Switch, Textarea, useToast } from '../components/ui';
 
@@ -48,10 +49,7 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
       pendingCameraRequest.current = Promise.reject(new Error('CAMERA_UNSUPPORTED'));
       return;
     }
-    pendingCameraRequest.current = navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: nextFacing } },
-      audio: false,
-    });
+    pendingCameraRequest.current = requestCameraStream(nextFacing);
   };
 
   const stopCamera = useCallback(() => {
@@ -118,10 +116,14 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
         if (active) {
           setCameraReady(false);
           const name = error instanceof DOMException ? error.name : '';
-          const message = name === 'NotAllowedError' || name === 'SecurityError'
-            ? 'Telegram не получил разрешение на камеру. Закройте Mini App, снова откройте его и разрешите доступ при запросе iOS.'
-            : name === 'NotFoundError' || name === 'OverconstrainedError'
-              ? 'Не удалось найти камеру на устройстве.'
+          const message = error instanceof Error && error.message === 'MAIN_CAMERA_NOT_IDENTIFIED'
+            ? 'Не удалось надёжно определить основную камеру 1×. Съёмка на сверхширокоугольную камеру отключена. Проверьте разрешение камеры и попробуйте снова.'
+            : error instanceof Error && error.message === 'MAIN_CAMERA_SELECTION_MISMATCH'
+              ? 'Устройство выбрало не ту камеру. Снимок не будет сохранён. Попробуйте снова.'
+              : name === 'NotAllowedError' || name === 'SecurityError'
+                ? 'Telegram не получил разрешение на камеру. Закройте Mini App, снова откройте его и разрешите доступ.'
+                : name === 'NotFoundError' || name === 'OverconstrainedError'
+                  ? 'Не удалось найти выбранную камеру на устройстве.'
               : name === 'NotReadableError'
                 ? 'Камера занята другим приложением. Закройте его и попробуйте снова.'
                 : 'Не удалось запустить камеру. Закройте её и попробуйте снова.';
@@ -209,7 +211,11 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
     // Keep the captured image in its natural orientation. The mirrored
     // selfie preview is a UI convention; it should not mirror the saved photo.
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
+    const dataUrl = canvas.toDataURL('image/webp', 0.86);
+    if (!dataUrl.startsWith('data:image/webp;base64,')) {
+      setCameraError('Это устройство не поддерживает сохранение фото в WebP. Обновите Telegram или используйте другое устройство.');
+      return;
+    }
     if (dataUrl.length > 14 * 1024 * 1024) { setCameraError('Снимок получился слишком большим. Попробуй сделать фото ещё раз.'); return; }
     setPreview(dataUrl);
     setPreviewDimensions({ width: canvas.width, height: canvas.height });
