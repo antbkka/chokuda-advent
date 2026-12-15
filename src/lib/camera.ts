@@ -1,10 +1,16 @@
 const FRONT_HINTS = ['front', 'user', 'selfie'];
+const ULTRAWIDE_HINTS = ['ultra', 'ultrawide', 'ultra-wide', '0.5x', '0,5x', '0.6x', '0,6x', 'super wide', 'superwide'];
 const TELE_HINTS = ['telephoto', 'tele', '3x', '2x', '5x', 'periscope'];
 const PRIMARY_HINTS = ['main', 'primary', '1x', 'wide'];
 
 export type CameraMode = 'user' | 'environment';
 
 type CameraDevice = { deviceId: string; label: string; kind?: string };
+
+function isUltraWideCamera(labelValue: string): boolean {
+  const label = labelValue.toLocaleLowerCase();
+  return ULTRAWIDE_HINTS.some((hint) => label.includes(hint));
+}
 
 function isFrontCamera(labelValue: string): boolean {
   const label = labelValue.toLocaleLowerCase();
