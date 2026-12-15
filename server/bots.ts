@@ -207,47 +207,58 @@ export async function deliverPendingNotifications() {
   if (notificationRunning) return { skipped: true, sent: 0, failed: 0 };
   notificationRunning = true;
   let sent = 0; let failed = 0;
+  const batchSize = Math.max(100, Number(process.env.NOTIFICATION_BATCH_SIZE ?? 500));
   try {
-    const pending = db.prepare(`SELECT n.id, n.user_id, n.city_id, n.title, n.message, n.target, n.telegram_attempts,
-        u.telegram_id
-      FROM notifications n JOIN users u ON u.id = n.user_id
-      WHERE n.telegram_status IN ('pending','failed') AND n.telegram_attempts < ?
-        AND NOT (n.type IN ('wish_received','editorial_wish_received') AND EXISTS (SELECT 1 FROM partners staff WHERE staff.city_id = n.city_id AND staff.telegram_id = substr(u.telegram_id, instr(u.telegram_id, ':') + 1) AND staff.active = 1 AND staff.role IN ('partner','organizer')))
-        AND (n.telegram_last_attempt_at IS NULL OR datetime(n.telegram_last_attempt_at) <= datetime('now', ?))
-      ORDER BY n.created_at, n.id LIMIT 100`).all(notificationMaxAttempts, `-${notificationRetryMinutes} minutes`) as {
-        id: number; user_id: number; city_id: string; title: string; message: string; target: 'camera' | 'mail' | 'calendar' | 'admin-mail' | 'admin-photos';
-        telegram_attempts: number; telegram_id: string;
-      }[];
-    for (const item of pending) {
-      const bot = deliveryBots.get(item.city_id);
-      if (!bot) continue; // Keep queued until that city's bot is configured.
-      const appUrl = notificationMiniAppUrl(item.city_id, item.target);
-      if (!appUrl) continue; // A Web App button requires a public HTTPS origin.
-      const claimed = db.prepare(`UPDATE notifications
-        SET telegram_attempts = telegram_attempts + 1, telegram_last_attempt_at = CURRENT_TIMESTAMP
-        WHERE id = ? AND telegram_status IN ('pending','failed') AND telegram_attempts < ?
-          AND (telegram_last_attempt_at IS NULL OR datetime(telegram_last_attempt_at) <= datetime('now', ?))`)
-        .run(item.id, notificationMaxAttempts, `-${notificationRetryMinutes} minutes`);
-      if (claimed.changes !== 1) continue;
-      try {
-        const label = item.target === 'camera' ? 'Открыть камеру' : item.target === 'mail' ? 'Открыть почту' : item.target === 'calendar' ? 'Открыть календарь' : 'Открыть модерацию';
-        await bot.telegram.sendMessage(item.telegram_id.split(':')[1], `${item.title}\n\n${item.message}`, {
-          reply_markup: { inline_keyboard: [[{ text: label, web_app: { url: appUrl } }]] },
-        });
-        db.prepare("UPDATE notifications SET telegram_status = 'sent', telegram_error = NULL WHERE id = ?").run(item.id);
-        sent++;
-      } catch (error) {
-        const detail = error && typeof error === 'object' ? error as { message?: string; response?: { error_code?: number } } : undefined;
-        const message = String(detail?.message ?? 'Telegram notification delivery failed').slice(0, 500);
-        // Telegram 400/403 responses such as CHAT_NOT_FOUND or bot-blocked are
-        // permanent until the participant opens/unblocks the bot. Keep the
-        // in-app notification, record the outcome, and do not retry forever.
-        const code = detail?.response?.error_code;
-        const permanent = code === 403 || (code === 400 && /chat not found|can't initiate|blocked|deactivated/i.test(message));
-        db.prepare("UPDATE notifications SET telegram_status = ?, telegram_error = ? WHERE id = ?")
-          .run(permanent ? 'skipped' : 'failed', message, item.id);
-        failed++;
+    // Drain all eligible notifications in this scheduler tick. Previously only
+    // 100 messages were handled per tick, leaving the rest until the next minute.
+    while (true) {
+      const pending = db.prepare(`SELECT n.id, n.user_id, n.city_id, n.title, n.message, n.target, n.telegram_attempts,
+          u.telegram_id
+        FROM notifications n JOIN users u ON u.id = n.user_id
+        WHERE n.telegram_status IN ('pending','failed') AND n.telegram_attempts < ?
+          AND NOT (n.type IN ('wish_received','editorial_wish_received') AND EXISTS (SELECT 1 FROM partners staff WHERE staff.city_id = n.city_id AND staff.telegram_id = substr(u.telegram_id, instr(u.telegram_id, ':') + 1) AND staff.active = 1 AND staff.role IN ('partner','organizer')))
+          AND (n.telegram_last_attempt_at IS NULL OR datetime(n.telegram_last_attempt_at) <= datetime('now', ?))
+        ORDER BY n.created_at, n.id LIMIT ?`).all(notificationMaxAttempts, `-${notificationRetryMinutes} minutes`, batchSize) as {
+          id: number; user_id: number; city_id: string; title: string; message: string; target: 'camera' | 'mail' | 'calendar' | 'admin-mail' | 'admin-photos';
+          telegram_attempts: number; telegram_id: string;
+        }[];
+      if (pending.length === 0) break;
+      let processed = 0;
+      for (const item of pending) {
+        const bot = deliveryBots.get(item.city_id);
+        if (!bot) continue; // Keep queued until that city's bot is configured.
+        const appUrl = notificationMiniAppUrl(item.city_id, item.target);
+        if (!appUrl) continue; // A Web App button requires a public HTTPS origin.
+        const claimed = db.prepare(`UPDATE notifications
+          SET telegram_attempts = telegram_attempts + 1, telegram_last_attempt_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND telegram_status IN ('pending','failed') AND telegram_attempts < ?
+            AND (telegram_last_attempt_at IS NULL OR datetime(telegram_last_attempt_at) <= datetime('now', ?))`)
+          .run(item.id, notificationMaxAttempts, `-${notificationRetryMinutes} minutes`);
+        if (claimed.changes !== 1) continue;
+        processed++;
+        try {
+          const label = item.target === 'camera' ? 'Открыть камеру' : item.target === 'mail' ? 'Открыть почту' : item.target === 'calendar' ? 'Открыть календарь' : 'Открыть модерацию';
+          await bot.telegram.sendMessage(item.telegram_id.split(':')[1], `${item.title}\\n\\n${item.message}`, {
+            reply_markup: { inline_keyboard: [[{ text: label, web_app: { url: appUrl } }]] },
+          });
+          db.prepare("UPDATE notifications SET telegram_status = 'sent', telegram_error = NULL WHERE id = ?").run(item.id);
+          sent++;
+        } catch (error) {
+          const detail = error && typeof error === 'object' ? error as { message?: string; response?: { error_code?: number } } : undefined;
+          const message = String(detail?.message ?? 'Telegram notification delivery failed').slice(0, 500);
+          // Telegram 400/403 responses such as CHAT_NOT_FOUND or bot-blocked are
+          // permanent until the participant opens/unblocks the bot. Keep the
+          // in-app notification, record the outcome, and do not retry forever.
+          const code = detail?.response?.error_code;
+          const permanent = code === 403 || (code === 400 && /chat not found|can't initiate|blocked|deactivated/i.test(message));
+          db.prepare("UPDATE notifications SET telegram_status = ?, telegram_error = ? WHERE id = ?")
+            .run(permanent ? 'skipped' : 'failed', message, item.id);
+          failed++;
+        }
       }
+      // Do not spin forever when queued rows cannot be processed because a city
+      // bot is missing or its public Mini App URL is not configured.
+      if (processed === 0 || pending.length < batchSize) break;
     }
   } finally { notificationRunning = false; }
   return { skipped: false, sent, failed };
