@@ -143,6 +143,26 @@ test('transient Telegram notification failure remains queued for a later retry',
   assert.equal((db.prepare("SELECT telegram_status FROM notifications WHERE user_id = ? AND event_key = 'retry:1'").get(user.id) as { telegram_status: string }).telegram_status, 'sent');
 });
 
+test('notification delivery drains more than 100 queued messages in a single run', async () => {
+  registerDeliveryBot('rostov', mockBot('rostov'));
+  const users = Array.from({ length: 125 }, (_, index) => ensureUser(`rostov:bulk-${index}`, `Bulk ${index}`));
+  for (const user of users) {
+    createUserNotification({
+      userId: user.id,
+      cityId: 'rostov',
+      eventKey: 'bulk-open-task:1',
+      type: 'photo_task',
+      title: 'Новое фотозадание',
+      message: 'Сделай кадр',
+      target: 'camera',
+    });
+  }
+  const result = await deliverPendingNotifications();
+  assert.equal(result.sent, 125);
+  assert.equal(result.failed, 0);
+  assert.equal((db.prepare("SELECT COUNT(*) AS count FROM notifications WHERE event_key = 'bulk-open-task:1' AND telegram_status = 'sent'").get() as { count: number }).count, 125);
+});
+
 test.after(() => {
   db.close();
   rmSync(root, { recursive: true, force: true });
