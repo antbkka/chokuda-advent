@@ -24,7 +24,7 @@ export function choosePrimaryRearCamera<T extends { deviceId: string; label: str
     if (ULTRAWIDE_HINTS.some((hint) => label.includes(hint))) return -100;
     if (TELE_HINTS.some((hint) => label.includes(hint))) return -80;
     if (PRIMARY_HINTS.some((hint) => label.includes(hint))) return 120;
-    if (/camera2\\s*0\\b|camera\\s*0\\b/.test(label)) return 100;
+    if (/\bcamera2\s*0\b|\bcamera\s*0\b/.test(label)) return 100;
     if (label.includes('facing back') || label.includes('rear') || label.includes('environment')) return 40;
     return 0;
   };
