@@ -55,6 +55,13 @@ test('starts camera streams with minimal constraints for mobile WebView compatib
   assert.doesNotMatch(camera, /aspectRatio:\s*\{\s*ideal:/);
 });
 
+test('restores 1x zoom when the active camera exposes a compatible zoom range', () => {
+  const camera = readFileSync(new URL('../src/lib/camera.ts', import.meta.url), 'utf8');
+  assert.match(camera, /capabilities\.zoom\.min > 1 \|\| capabilities\.zoom\.max < 1/);
+  assert.match(camera, /advanced:\s*\[\{\s*zoom:\s*1\s*\}/);
+  assert.match(camera, /await setOneTimesZoom\(baseTrack\)/);
+});
+
 test('holiday camera capture encodes new submissions as WebP', () => {
   const page = readFileSync(new URL('../src/pages/HolidayPage.tsx', import.meta.url), 'utf8');
   assert.match(page, /canvas\.toDataURL\('image\/webp',\s*0\.86\)/);
