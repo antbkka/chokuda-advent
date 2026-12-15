@@ -89,3 +89,15 @@ test('camera startup failures expose stable diagnostic codes and environment det
   assert.match(page, /cameraDiagnostic\(error, cameraStage\)/);
   assert.match(page, /Скопировать код ошибки/);
 });
+
+test('standalone camera diagnostic page reports getUserMedia success and failures without uploading video', () => {
+  const page = readFileSync(new URL('../public/camera-diagnostic.html', import.meta.url), 'utf8');
+  assert.match(page, /getUserMedia\(\{/);
+  assert.match(page, /facingMode:\s*\{\s*ideal:\s*'environment'\s*\}/);
+  assert.match(page, /CAM-001/);
+  assert.match(page, /NotAllowedError/);
+  assert.match(page, /enumerateDevices/);
+  assert.match(page, /track\.stop\(\)/);
+  assert.match(page, /Скопировать диагностику/);
+  assert.doesNotMatch(page, /fetch\(|XMLHttpRequest|sendBeacon/);
+});

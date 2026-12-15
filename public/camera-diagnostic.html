@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#171915">
+  <title>CHOKUDA — проверка камеры</title>
+  <style>
+    :root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#171915;color:#f5f3ed}
+    *{box-sizing:border-box}body{margin:0;padding:24px 18px calc(28px + env(safe-area-inset-bottom));max-width:620px;margin-inline:auto}
+    h1{font-size:25px;margin:12px 0 8px}p{color:#c4c2b9;line-height:1.5}
+    .card{background:#242720;border:1px solid #3b4035;border-radius:18px;padding:16px;margin:16px 0}
+    button{width:100%;border:0;border-radius:13px;padding:15px 18px;font-size:16px;font-weight:700;background:#e8ed9b;color:#171915;margin:7px 0}
+    button.secondary{background:#3a4034;color:#fff}button:disabled{opacity:.55}
+    video{width:100%;max-height:55vh;background:#090a08;border-radius:14px;display:none;object-fit:contain}
+    pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.5;color:#e3e5d8;margin:0}
+    .hint{font-size:13px}.status{font-weight:700;color:#e8ed9b}
+  </style>
+</head>
+<body>
+  <h1>Проверка камеры CHOKUDA</h1>
+  <p>Эта страница проверяет, может ли Safari или Telegram на этом iPhone получить доступ к камере. Нажмите кнопку вручную — запрос разрешения должен появиться от iOS.</p>
+  <section class="card">
+    <button id="start">Проверить камеру</button>
+    <button id="stop" class="secondary" disabled>Остановить камеру</button>
+    <video id="preview" autoplay playsinline muted></video>
+    <p id="status" class="status" aria-live="polite">Ожидание проверки.</p>
+  </section>
+  <section class="card">
+    <h2>Диагностика устройства</h2>
+    <pre id="report">Собираем сведения…</pre>
+    <button id="copy" class="secondary">Скопировать диагностику</button>
+  </section>
+  <p class="hint">Страница не записывает и не отправляет видео. Поток остаётся на устройстве и отключается кнопкой «Остановить камеру» или при закрытии страницы.</p>
+<script>
+(() => {
+  const start = document.getElementById('start');
+  const stop = document.getElementById('stop');
+  const preview = document.getElementById('preview');
+  const status = document.getElementById('status');
+  const report = document.getElementById('report');
+  let stream = null;
+  let lastResult = { stage: 'page-loaded' };
+  const telegram = window.Telegram?.WebApp;
+  const base = () => ({
+    page: location.href,
+    secureContext: window.isSecureContext,
+    mediaDevices: Boolean(navigator.mediaDevices),
+    getUserMedia: Boolean(navigator.mediaDevices?.getUserMedia),
+    platform: navigator.platform,
+    userAgent: navigator.userAgent,
+    telegramVersion: telegram?.version || null,
+    telegramPlatform: telegram?.platform || null,
+    online: navigator.onLine
+  });
+  const render = () => { report.textContent = JSON.stringify({ ...base(), ...lastResult }, null, 2); };
+  const stopCamera = () => {
+    stream?.getTracks().forEach(track => track.stop());
+    stream = null;
+    preview.srcObject = null;
+    preview.style.display = 'none';
+    stop.disabled = true;
+  };
+  const errorCode = name => ({
+    NotAllowedError:'CAM-001', SecurityError:'CAM-002', NotFoundError:'CAM-003',
+    NotReadableError:'CAM-004', OverconstrainedError:'CAM-005',
+    AbortError:'CAM-006', TypeError:'CAM-007'
+  }[name] || 'CAM-000');
+  render();
+  start.addEventListener('click', async () => {
+    stopCamera();
+    start.disabled = true;
+    status.textContent = 'Запрашиваем доступ к камере…';
+    lastResult = { stage: 'getUserMedia-requested', requestedAt: new Date().toISOString() };
+    render();
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new TypeError('getUserMedia is unavailable');
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: 'environment' } }
+      });
+      const track = stream.getVideoTracks()[0];
+      const settings = track?.getSettings?.() || {};
+      const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+      lastResult = {
+        stage: 'stream-opened',
+        result: 'success',
+        trackLabel: track?.label || null,
+        trackReadyState: track?.readyState || null,
+        trackSettings: settings,
+        videoInputs: devices.filter(item => item.kind === 'videoinput').map(item => ({ label: item.label || '(label hidden)', deviceIdAvailable: Boolean(item.deviceId) }))
+      };
+      preview.srcObject = stream;
+      preview.style.display = 'block';
+      await preview.play().catch(() => {});
+      stop.disabled = false;
+      status.textContent = 'Камера работает. Изображение должно быть видно выше.';
+    } catch (error) {
+      const name = error?.name || 'UnknownError';
+      lastResult = {
+        stage: 'getUserMedia',
+        result: 'error',
+        code: errorCode(name),
+        error: name,
+        message: String(error?.message || error).slice(0, 500)
+      };
+      status.textContent = 'Не удалось получить доступ к камере: ' + lastResult.code;
+    } finally {
+      start.disabled = false;
+      render();
+    }
+  });
+  stop.addEventListener('click', () => {
+    stopCamera();
+    lastResult = { ...lastResult, stage: 'stream-stopped' };
+    status.textContent = 'Камера остановлена.';
+    render();
+  });
+  document.getElementById('copy').addEventListener('click', async () => {
+    const value = report.textContent;
+    try {
+      await navigator.clipboard.writeText(value);
+      status.textContent = 'Диагностика скопирована. Отправьте её Daniil.';
+    } catch {
+      status.textContent = 'Не удалось скопировать. Выделите текст диагностики и отправьте его вручную.';
+    }
+  });
+  window.addEventListener('pagehide', stopCamera);
+})();
+</script>
+</body>
+</html>
