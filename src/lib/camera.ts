@@ -76,6 +76,24 @@ async function setOneTimesZoom(track: MediaStreamTrack): Promise<void> {
 }
 
 /**
+ * Upgrade capture quality only after getUserMedia has succeeded. Keeping these
+ * preferences out of the initial permission request avoids iOS WKWebView
+ * rejecting camera startup, while Android devices can negotiate a sharper
+ * stream instead of silently staying at a low default preview size.
+ */
+async function requestHighResolution(track: MediaStreamTrack): Promise<void> {
+  try {
+    await track.applyConstraints({
+      width: { ideal: 2560 },
+      height: { ideal: 1920 },
+      frameRate: { ideal: 30 },
+    });
+  } catch {
+    // Preserve the working stream if a browser/device rejects quality hints.
+  }
+}
+
+/**
  * Keep the initial iOS/WKWebView request deliberately minimal. Some iOS
  * WebViews reject otherwise-valid getUserMedia requests when resolution,
  * frame-rate or aspect-ratio preferences are included. The browser can choose
@@ -99,27 +117,29 @@ async function openRearCameraStream(): Promise<MediaStream> {
       .filter((device) => device.kind === 'videoinput');
     const activeDevice = devices.find((device) => device.deviceId === settings.deviceId);
 
-    // Keep the browser-selected rear camera unless its own label explicitly
-    // identifies it as ultra-wide/tele. Only switch when a unique primary
-    // camera is positively identified by the OS/browser.
-    if (activeDevice && isUltraWideCamera(activeDevice.label)) {
-      const primaryId = choosePrimaryRearCamera(devices);
-      if (primaryId && primaryId !== settings.deviceId) {
-        const primaryStream = await navigator.mediaDevices.getUserMedia({
-          video: { deviceId: { exact: primaryId } },
-          audio: false,
-        });
-        const primaryTrack = primaryStream.getVideoTracks()[0];
-        if (primaryTrack) await setOneTimesZoom(primaryTrack);
-        baseStream.getTracks().forEach((track) => track.stop());
-        return primaryStream;
+    // Prefer a uniquely identified primary rear camera even when the
+    // browser's current label is generic. Samsung/Android WebViews may pick
+    // the ultra-wide default without exposing an "ultra-wide" label.
+    const primaryId = choosePrimaryRearCamera(devices);
+    if (primaryId && primaryId !== settings.deviceId) {
+      const primaryStream = await navigator.mediaDevices.getUserMedia({
+        video: { deviceId: { exact: primaryId } },
+        audio: false,
+      });
+      const primaryTrack = primaryStream.getVideoTracks()[0];
+      if (primaryTrack) {
+        await requestHighResolution(primaryTrack);
+        await setOneTimesZoom(primaryTrack);
       }
+      baseStream.getTracks().forEach((track) => track.stop());
+      return primaryStream;
     }
   } catch {
     // Device enumeration/labels are unavailable on some WebViews. Keep the
     // already-open environment-facing stream rather than failing the camera.
   }
 
+  await requestHighResolution(baseTrack);
   await setOneTimesZoom(baseTrack);
   return baseStream;
 }
