@@ -4,6 +4,7 @@ import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import type { SQLInputValue } from 'node:sqlite';
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { resolve } from 'node:path';
+import { spawn } from 'node:child_process';
 import { mkdirSync, readdirSync, renameSync, statSync, writeFileSync, readFileSync, unlinkSync } from 'node:fs';
 import QRCode from 'qrcode';
 import { createSession, db, ensureUser, hashSessionToken } from './db.js';
@@ -227,21 +228,77 @@ app.get('/api/public/city/:cityId', (req, res) => {
   res.json({ id: city.id, name: city.name, botUsername: city.bot_username, contactUrl: city.bot_username ? `https://t.me/${city.bot_username}` : null });
 });
 
-app.post('/api/partner/uploads', requirePartner, requireOrganizer, (req, res) => {
+function convertImageToWebp(input: Buffer): Promise<Buffer> {
+  return new Promise((resolveOutput, reject) => {
+    const child = spawn('convert', [
+      '-limit', 'memory', '256MiB',
+      '-limit', 'map', '512MiB',
+      '-limit', 'time', '20',
+      '-', '-auto-orient', '-strip', '-resize', '1920x1920>',
+      '-quality', '82', 'webp:-',
+    ], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const output: Buffer[] = [];
+    const errors: Buffer[] = [];
+    let outputBytes = 0;
+    let settled = false;
+    let timeout: NodeJS.Timeout;
+    const finish = (error?: Error, result?: Buffer) => {
+      if (settled) return;
+      settled = true;
+      if (timeout) clearTimeout(timeout);
+      if (error) reject(error);
+      else if (result?.length) resolveOutput(result);
+      else reject(new Error('Image conversion produced an empty file.'));
+    };
+    child.stdout.on('data', (chunk: Buffer) => {
+      outputBytes += chunk.length;
+      if (outputBytes > 10 * 1024 * 1024) {
+        child.kill('SIGKILL');
+        finish(new Error('Converted image exceeds 10 MB.'));
+        return;
+      }
+      output.push(chunk);
+    });
+    child.stderr.on('data', (chunk: Buffer) => {
+      if (errors.reduce((sum, item) => sum + item.length, 0) < 4096) errors.push(chunk);
+    });
+    child.on('error', (error) => finish(error));
+    child.on('close', (code) => {
+      if (code !== 0) return finish(new Error(Buffer.concat(errors).toString('utf8').slice(0, 500) || 'Unsupported or invalid image.'));
+      finish(undefined, Buffer.concat(output));
+    });
+    timeout = setTimeout(() => {
+      child.kill('SIGKILL');
+      finish(new Error('Image conversion timed out.'));
+    }, 25_000);
+    child.stdin.on('error', (error) => finish(error));
+    child.stdin.end(input);
+  });
+}
+
+app.post('/api/partner/uploads', requirePartner, requireOrganizer, asyncHandler(async (req, res) => {
   const partner = res.locals.partner as Partner;
   if (partner.role !== 'organizer') return res.status(403).json({ error: 'Только организатор может загружать изображения.' });
   const { dataUrl } = req.body as { dataUrl?: string };
-  const match = typeof dataUrl === 'string' ? /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl) : null;
-  if (!match) return res.status(400).json({ error: 'Поддерживаются изображения PNG, JPEG и WebP.' });
-  const data = Buffer.from(match[2], 'base64');
-  if (!data.length || data.length > 2 * 1024 * 1024) return res.status(413).json({ error: 'Размер изображения должен быть не больше 2 МБ.' });
-  const ext = match[1] === 'jpeg' ? 'jpg' : match[1];
-  const name = `${partner.city_id}-${randomBytes(12).toString('hex')}.${ext}`;
+  const match = typeof dataUrl === 'string'
+    ? /^data:image\/(?:png|jpeg|jpg|webp|gif|bmp|tiff|avif|heic|heif);base64,([A-Za-z0-9+/=]+)$/i.exec(dataUrl)
+    : null;
+  if (!match) return res.status(400).json({ error: 'Поддерживаются изображения PNG, JPEG, WebP, GIF, BMP, TIFF, AVIF и HEIC.' });
+  const input = Buffer.from(match[1], 'base64');
+  if (!input.length || input.length > 10 * 1024 * 1024) return res.status(413).json({ error: 'Размер исходного изображения должен быть не больше 10 МБ.' });
+  let webp: Buffer;
+  try {
+    webp = await convertImageToWebp(input);
+  } catch (error) {
+    console.error('Image to WebP conversion failed:', error instanceof Error ? error.message : error);
+    return res.status(422).json({ error: 'Не удалось обработать изображение. Проверьте формат и целостность файла.' });
+  }
+  const name = `${partner.city_id}-${randomBytes(12).toString('hex')}.webp`;
   const directory = resolve(process.env.UPLOADS_PATH ?? './data/uploads');
   mkdirSync(directory, { recursive: true });
-  writeFileSync(resolve(directory, name), data, { flag: 'wx' });
-  res.status(201).json({ url: `/uploads/${name}` });
-});
+  writeFileSync(resolve(directory, name), webp, { flag: 'wx' });
+  res.status(201).json({ url: `/uploads/${name}`, format: 'webp', size: webp.length });
+}));
 
 function cookieToken(req: express.Request, cityId: string) {
   const prefix = `${cookieName}_${cityId}=`;
