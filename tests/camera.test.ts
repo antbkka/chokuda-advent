@@ -63,11 +63,11 @@ test('restores 1x zoom when the active camera exposes a compatible zoom range', 
   assert.match(camera, /advanced:\s*\[\{\s*zoom:\s*1\s*\}/);
 });
 
-test('holiday photo capture preserves up to 4K source dimensions at higher WebP quality', () => {
+test('holiday photo capture preserves up to 4K source dimensions and uses compatible JPEG before server conversion', () => {
   const page = readFileSync(new URL('../src/pages/HolidayPage.tsx', import.meta.url), 'utf8');
   assert.match(page, /3840 \/ Math\.max\(video\.videoWidth, video\.videoHeight\)/);
-  assert.match(page, /canvas\.toDataURL\('image\/webp',\s*0\.92\)/);
-  assert.match(page, /dataUrl\.startsWith\('data:image\/webp;base64,'\)/);
+  assert.match(page, /canvas\.toDataURL\('image\/jpeg',\s*0\.92\)/);
+  assert.match(page, /dataUrl\.startsWith\('data:image\/jpeg;base64,'\)/);
 });
 
 
