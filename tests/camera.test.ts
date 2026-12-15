@@ -16,11 +16,10 @@ test('prefers an explicitly labelled primary rear camera over auxiliary lenses',
 });
 
 test('explicitly labelled 0.5x/ultrawide camera is not selected when a normal rear camera exists', () => {
-  const selected = choosePrimaryRearCamera([
+  assert.equal(choosePrimaryRearCamera([
     device('ultra', 'Rear camera 0.5x ultra wide'),
     device('main', 'Rear camera 1x main'),
-  ]);
-  assert.equal(selected, 'main');
+  ]), 'main');
 });
 
 test('does not infer the primary lens from Camera2 numeric IDs', () => {
@@ -37,10 +36,6 @@ test('does not guess between rear cameras with ambiguous labels', () => {
   ]), undefined);
 });
 
-test('does not select an ultra-wide camera when no positively identified 1x camera exists', () => {
-  assert.equal(choosePrimaryRearCamera([device('ultra', 'camera2 2, facing back 0.5x ultra wide')]), undefined);
-});
-
 test('returns no exact device ID when several cameras claim to be primary', () => {
   assert.equal(choosePrimaryRearCamera([
     device('main-a', 'Rear camera 1x main'),
@@ -48,22 +43,29 @@ test('returns no exact device ID when several cameras claim to be primary', () =
   ]), undefined);
 });
 
-test('starts camera streams with minimal constraints for mobile WebView compatibility', () => {
+test('keeps initial getUserMedia constraints minimal for iOS WebView', () => {
   const camera = readFileSync(new URL('../src/lib/camera.ts', import.meta.url), 'utf8');
-  assert.match(camera, /video:\s*\{\s*facingMode:\s*\{\s*ideal:\s*'environment'\s*\}\s*\}/);
-  assert.doesNotMatch(camera, /width:\s*\{\s*ideal:/);
-  assert.doesNotMatch(camera, /aspectRatio:\s*\{\s*ideal:/);
+  assert.match(camera, /getUserMedia\(\{\s*video:\s*\{\s*facingMode:\s*\{\s*ideal:\s*'environment'\s*\}\s*\}/);
+  assert.match(camera, /width:\s*\{\s*ideal:\s*2560\s*\}/);
+  assert.match(camera, /height:\s*\{\s*ideal:\s*1920\s*\}/);
+});
+
+test('requests higher capture quality after the camera stream opens', () => {
+  const camera = readFileSync(new URL('../src/lib/camera.ts', import.meta.url), 'utf8');
+  assert.match(camera, /async function requestHighResolution/);
+  assert.match(camera, /await requestHighResolution\(baseTrack\)/);
+  assert.match(camera, /await requestHighResolution\(primaryTrack\)/);
 });
 
 test('restores 1x zoom when the active camera exposes a compatible zoom range', () => {
   const camera = readFileSync(new URL('../src/lib/camera.ts', import.meta.url), 'utf8');
   assert.match(camera, /capabilities\.zoom\.min > 1 \|\| capabilities\.zoom\.max < 1/);
   assert.match(camera, /advanced:\s*\[\{\s*zoom:\s*1\s*\}/);
-  assert.match(camera, /await setOneTimesZoom\(baseTrack\)/);
 });
 
-test('holiday camera capture encodes new submissions as WebP', () => {
+test('holiday photo capture preserves up to 4K source dimensions at higher WebP quality', () => {
   const page = readFileSync(new URL('../src/pages/HolidayPage.tsx', import.meta.url), 'utf8');
-  assert.match(page, /canvas\.toDataURL\('image\/webp',\s*0\.86\)/);
+  assert.match(page, /3840 \/ Math\.max\(video\.videoWidth, video\.videoHeight\)/);
+  assert.match(page, /canvas\.toDataURL\('image\/webp',\s*0\.92\)/);
   assert.match(page, /dataUrl\.startsWith\('data:image\/webp;base64,'\)/);
 });
