@@ -232,9 +232,11 @@ export default function HolidayPage({ cityId, section = 'all' }: { cityId: CityI
     // Keep the captured image in its natural orientation. The mirrored
     // selfie preview is a UI convention; it should not mirror the saved photo.
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL('image/webp', 0.92);
-    if (!dataUrl.startsWith('data:image/webp;base64,')) {
-      setCameraError('Это устройство не поддерживает сохранение фото в WebP. Обновите Telegram или используйте другое устройство.');
+    // Capture in JPEG for compatibility with iOS Telegram WebView and older browsers.
+    // The upload endpoint converts the received image to WebP on the server.
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+    if (!dataUrl.startsWith('data:image/jpeg;base64,')) {
+      setCameraError('Не удалось подготовить снимок в совместимом формате. Попробуйте ещё раз.');
       return;
     }
     if (dataUrl.length > 13 * 1024 * 1024) { setCameraError('Снимок получился слишком большим. Попробуй сделать фото ещё раз.'); return; }
