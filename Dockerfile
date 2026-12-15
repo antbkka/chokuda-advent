@@ -15,7 +15,7 @@ ENV NODE_ENV=production \
     UPLOADS_PATH=/app/data/uploads \
     WEB_DIST_PATH=/app/dist
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates chromium imagemagick poppler-utils fontconfig fonts-liberation fonts-noto-core && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates chromium poppler-utils imagemagick fontconfig fonts-liberation fonts-noto-core && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund \
     && npm cache clean --force
