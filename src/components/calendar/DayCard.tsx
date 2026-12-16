@@ -10,11 +10,11 @@ export function DayCard({ day, title, opened, viewed, claimed, redeemed, opening
     className={`day-tile ${opened ? 'day-tile--open' : 'day-tile--locked'} ${today ? 'is-today' : ''} ${backlog ? 'is-backlog' : ''} ${redeemed ? 'is-redeemed' : ''}`}
     disabled={disabled}
     onClick={onClick}
-    aria-label={`${title ? `${title}, ` : ''}day ${day}${redeemed ? ', redeemed' : ''}${disabled ? `, ${lockedHint}` : ''}`}
+    aria-label={`Окошко ${day}${opened && viewed && title ? `, ${title}` : ''}${redeemed ? ', получено' : ''}${disabled ? `, ${lockedHint}` : ''}`} 
   >
     <span className="day-tile__number">{String(day).padStart(2, '0')}</span>
     <AdventBox boxType={boxType} animationType={animationType} state={opening ? 'opening' : redeemed ? 'redeemed' : claimed ? 'claimed' : viewed ? 'opened' : 'closed'} className="day-tile__box" />
-    {title && <span className="day-tile__title">{title}</span>}
+    {title && viewed && <span className="day-tile__title">{title}</span>}
     {backlog && <span className="day-tile__backlog">Earlier</span>}
     {today && <span className="day-tile__today" aria-hidden="true" />}
   </button>;
