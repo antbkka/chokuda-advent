@@ -10,10 +10,27 @@ export default defineConfig(({ mode }) => {
       proxy: { '/api': `http://127.0.0.1:${apiPort}`, '/uploads': `http://127.0.0.1:${apiPort}` },
       allowedHosts: ['.trycloudflare.com'],
     },
-    build: { rollupOptions: { output: { manualChunks(id) {
-      if (id.includes('/node_modules/recharts/')) return 'charts';
-      if (id.includes('/node_modules/@dnd-kit/') || id.includes('/node_modules/react-hook-form/') || id.includes('/node_modules/zod/')) return 'admin-tools';
-      if (id.includes('/node_modules/framer-motion/')) return 'motion';
-    } } } },
+    build: {
+      chunkSizeWarningLimit: 16,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('/node_modules/')) return;
+            if (
+              id.includes('/node_modules/react/') ||
+              id.includes('/node_modules/react-dom/') ||
+              id.includes('/node_modules/scheduler/')
+            ) return 'react-core';
+            if (id.includes('/node_modules/react-router/') || id.includes('/node_modules/react-router-dom/') || id.includes('/node_modules/@remix-run/')) return 'router';
+            if (id.includes('/node_modules/@telegram-apps/')) return 'telegram-sdk';
+            if (id.includes('/node_modules/date-fns/')) return 'date-utils';
+            if (id.includes('/node_modules/lucide-react/')) return 'icons';
+            if (id.includes('/node_modules/recharts/')) return 'charts';
+            if (id.includes('/node_modules/@dnd-kit/') || id.includes('/node_modules/zod/')) return 'admin-tools';
+            if (id.includes('/node_modules/framer-motion/')) return 'motion';
+          },
+        },
+      },
+    },
   };
 });
