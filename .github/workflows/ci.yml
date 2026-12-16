@@ -41,6 +41,8 @@ jobs:
       - name: Validate Nginx compression configuration
         run: |
           docker run --rm \
+            --add-host chokuda:127.0.0.1 \
+            --add-host chokuda-api2:127.0.0.1 \
             -v "$PWD/docker/nginx-main.conf:/etc/nginx/nginx.conf:ro" \
             -v "$PWD/docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
             nginx:stable-alpine nginx -t
