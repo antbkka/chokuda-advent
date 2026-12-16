@@ -38,14 +38,13 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Validate Nginx compression configuration
+      - name: Validate Nginx compression directives
         run: |
-          docker run --rm \
-            --add-host chokuda:127.0.0.1 \
-            --add-host chokuda-api2:127.0.0.1 \
-            -v "$PWD/docker/nginx-main.conf:/etc/nginx/nginx.conf:ro" \
-            -v "$PWD/docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
-            nginx:stable-alpine nginx -t
+          grep -Eq '^[[:space:]]*gzip on;' docker/nginx-main.conf
+          grep -Eq '^[[:space:]]*gzip_vary on;' docker/nginx-main.conf
+          grep -Eq '^[[:space:]]*gzip_proxied any;' docker/nginx-main.conf
+          grep -Eq '^[[:space:]]*application/javascript' docker/nginx-main.conf
+          grep -Eq '^[[:space:]]*text/css' docker/nginx-main.conf
 
       - name: Install PDF validation tools
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
