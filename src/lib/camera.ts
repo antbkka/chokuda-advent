@@ -83,9 +83,14 @@ async function setOneTimesZoom(track: MediaStreamTrack): Promise<void> {
  */
 async function requestHighResolution(track: MediaStreamTrack): Promise<void> {
   try {
+    const capabilities = track.getCapabilities();
+    // Prefer the sensor's reported maximum instead of assuming every front
+    // camera supports the same resolution. Cap the request at 4K.
+    const maxWidth = capabilities.width?.max ?? 2560;
+    const maxHeight = capabilities.height?.max ?? 1920;
     await track.applyConstraints({
-      width: { ideal: 2560 },
-      height: { ideal: 1920 },
+      width: { ideal: Math.min(maxWidth, 3840) },
+      height: { ideal: Math.min(maxHeight, 2160) },
       frameRate: { ideal: 30 },
     });
   } catch {
@@ -153,10 +158,16 @@ export async function requestCameraStream(mode: CameraMode): Promise<MediaStream
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('CAMERA_UNSUPPORTED');
 
   if (mode === 'user') {
-    return navigator.mediaDevices.getUserMedia({
+    // Front cameras were previously left at the browser's default stream
+    // size (often 640×480). Negotiate the highest reported sensor resolution
+    // after permission succeeds, just as we do for the rear camera.
+    const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: 'user' } },
       audio: false,
     });
+    const track = stream.getVideoTracks()[0];
+    if (track) await requestHighResolution(track);
+    return stream;
   }
 
   return openRearCameraStream();
