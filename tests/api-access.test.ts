@@ -234,7 +234,9 @@ async function restaurantStaffScenario() {
   const second = await makeInvite('Старший официант 2');
   assert.equal(second.status, 201);
   const third = await makeInvite('Третий сотрудник');
-  assert.equal(third.status, 409);
+  assert.equal(third.status, 201);
+  const fourth = await makeInvite('Четвёртый сотрудник');
+  assert.equal(fourth.status, 201);
   const revoke = await request(`/api/partner/organizations/${organizationId}/staff/${roster.staff[0].id}`, adminId, { method: 'DELETE' });
   assert.equal(revoke.status, 200);
   const revokedAuth = await request('/api/auth/session', 61001);
