@@ -219,15 +219,29 @@ export default function AdminPage({ cityId, preview = false, previewData }: { ci
   const removeCalendarDoor = async () => {
     if (doorCount <= 1) { showToast('В календаре должно остаться хотя бы одно окошко', 'error'); return; }
     const lastDoor = doorCount;
-    if (offers.some((offer) => offer.door === lastDoor) || holidayTasks.some((task) => task.door === lastDoor)) {
-      showToast('Сначала удали или перенеси подарок и задания из последнего окошка', 'error'); return;
-    }
+    const offer = offers.find((item) => item.door === lastDoor);
+    const task = holidayTasks.find((item) => item.door === lastDoor);
+    const hasContent = Boolean(offer || task);
+    const details = [
+      offer ? `подарок «${offer.title}»` : '',
+      task ? `задание «${task.title}»` : '',
+    ].filter(Boolean).join(' и ');
+    const confirmation = hasContent
+      ? `В последнем окошке есть ${details}. Окошко будет удалено, а его содержимое архивировано. Выданные промокоды, ответы и фотографии участников сохранятся. Продолжить?`
+      : 'Удалить последнее пустое окошко?';
+    if (!window.confirm(confirmation)) return;
     const nextCount = doorCount - 1;
-    if (preview) { setDoorCount(nextCount); setDoorOrder((items) => items.filter((day) => day !== lastDoor)); return; }
+    if (preview) {
+      setOffers((items) => items.filter((item) => item.door !== lastDoor));
+      setHolidayTasks((items) => items.filter((item) => item.door !== lastDoor));
+      setDoorCount(nextCount);
+      setDoorOrder((items) => items.filter((day) => day !== lastDoor));
+      return;
+    }
     try {
       await api('/api/partner/calendar/settings', cityId, { method: 'PUT', body: JSON.stringify({ doorCount: nextCount }) });
-      setDoorCount(nextCount); setDoorOrder((items) => items.filter((day) => day !== lastDoor));
-      showToast('Последнее пустое окошко удалено', 'success');
+      await load();
+      showToast(hasContent ? 'Окошко удалено, содержимое и история сохранены в архиве' : 'Последнее окошко удалено', 'success');
     } catch (error) { showToast((error as Error).message, 'error'); }
   };
   const reorderDoors = async ({ active, over }: DragEndEvent) => { if (!over || active.id === over.id) return; const from = doorOrder.indexOf(Number(String(active.id).replace('door-', ''))); const to = doorOrder.indexOf(Number(String(over.id).replace('door-', ''))); if (from < 0 || to < 0) return; const order = arrayMove(doorOrder, from, to); const newDoorByOldDoor = new Map(doorOrder.map((oldDoor) => [oldDoor, order.indexOf(oldDoor) + 1])); const reordered = offers.map((offer) => ({ ...offer, door: newDoorByOldDoor.get(offer.door) ?? offer.door })).sort((a, b) => a.door - b.door); setDoorOrder(order); setOffers(reordered); if (preview) return; try { await api('/api/partner/offers/reorder', cityId, { method: 'POST', body: JSON.stringify({ items: reordered.map(({ id, door }) => ({ id, door })) }) }); showToast(t('saved'), 'success'); } catch (e) { showToast((e as Error).message, 'error'); await load(); } };
