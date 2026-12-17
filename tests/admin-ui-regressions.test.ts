@@ -174,3 +174,12 @@ test('Telegram SDK mounts and signals ready without waiting for initData', () =>
  assert.ok(main.indexOf('miniApp.mount();') < main.indexOf('miniApp.ready();'));
  assert.doesNotMatch(main, /if\s*\(window\.Telegram\?\.WebApp\?\.initData\)/);
 });
+
+
+test('venue staff invitations are unlimited and retain a named link per employee', () => {
+ assert.doesNotMatch(server, /usage\.count\s*>=\s*2|два доступа сотрудникам/);
+ assert.doesNotMatch(admin, /staff\.length\s*\?\?\s*0\)\s*>=\s*2|два сотрудника/);
+ assert.ok(admin.includes("body: JSON.stringify({ name, role: 'staff', organizationId })"));
+ assert.ok(server.includes("organizationId: role === 'staff' ? organizationId : null"));
+ assert.ok(server.includes('invitationUrl, expiresAt, role'));
+});
