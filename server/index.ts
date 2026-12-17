@@ -858,9 +858,19 @@ app.get('/api/partner/analytics', requirePartner, requireOrganizer, (req, res) =
   const activity = db.prepare(`SELECT c.id, u.first_name AS name, o.door, o.title, c.claimed_at, c.status
     FROM coupons c JOIN users u ON u.id = c.user_id JOIN offers o ON o.id = c.offer_id
     WHERE o.city_id = ? ORDER BY c.claimed_at DESC LIMIT 10`).all(organizer.city_id);
-  const daily = db.prepare(`SELECT date(c.claimed_at) AS date, COUNT(*) AS count FROM coupons c JOIN offers o ON o.id = c.offer_id
-    WHERE o.city_id = ? AND date(c.claimed_at) >= date('now', '-6 days') GROUP BY date(c.claimed_at) ORDER BY date(c.claimed_at)`).all(organizer.city_id);
-  res.json({ activity, daily });
+  const participants = (db.prepare('SELECT COUNT(*) AS count FROM users WHERE telegram_id LIKE ?').get(`${organizer.city_id}:%`) as { count: number }).count;
+  const daily = db.prepare(`WITH RECURSIVE dates(day) AS (
+      SELECT date('now', '-6 days')
+      UNION ALL SELECT date(day, '+1 day') FROM dates WHERE day < date('now')
+    ), openings AS (
+      SELECT date(c.claimed_at) AS day, COUNT(*) AS count
+      FROM coupons c JOIN offers o ON o.id = c.offer_id
+      WHERE o.city_id = ? AND date(c.claimed_at) >= date('now', '-6 days')
+      GROUP BY date(c.claimed_at)
+    )
+    SELECT dates.day AS date, COALESCE(openings.count, 0) AS count
+    FROM dates LEFT JOIN openings ON openings.day = dates.day ORDER BY dates.day`).all(organizer.city_id);
+  res.json({ participants, activity, daily });
 });
 
 app.post('/api/partner/offers/reorder', requirePartner, requireOrganizer, (req, res) => {

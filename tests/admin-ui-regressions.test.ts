@@ -183,3 +183,15 @@ test('venue staff invitations are unlimited and retain a named link per employee
  assert.ok(server.includes("organizationId: role === 'staff' ? organizationId : null"));
  assert.ok(server.includes('res.status(201).json({ invitationUrl, expiresAt: invite.expiresAt, role })'));
 });
+
+
+test('admin dashboard shows participant totals and daily gift openings with zero-filled dates', () => {
+ assert.ok(admin.includes("label: 'Участники', value: analytics.participants"));
+ assert.ok(admin.includes('Открытия подарков по дням'));
+ assert.ok(server.includes("SELECT COUNT(*) AS count FROM users WHERE telegram_id LIKE ?"));
+ assert.ok(server.includes('res.json({ participants, activity, daily })'));
+ assert.ok(server.includes('COALESCE(openings.count, 0) AS count'));
+ const chart = readFileSync(new URL('../src/components/AdminActivityChart.tsx', import.meta.url), 'utf8');
+ assert.ok(chart.includes('<LabelList dataKey="count"'));
+ assert.ok(chart.includes('<XAxis dataKey="date"'));
+});
