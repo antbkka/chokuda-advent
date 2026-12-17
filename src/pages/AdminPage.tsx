@@ -172,7 +172,6 @@ export default function AdminPage({ cityId, preview = false, previewData }: { ci
   const createStaffInvitation = async (organizationId: number) => {
     const name = (staffInviteNames[organizationId] ?? '').trim();
     if (name.length < 2) { showToast('Укажи имя сотрудника', 'error'); return; }
-    if ((organizationStaff[organizationId]?.staff.length ?? 0) >= 2) { showToast('Для заведения уже добавлены два сотрудника', 'error'); return; }
     try {
       const result = await api<{ invitationUrl: string; expiresAt: string }>('/api/partner/invitations', cityId, { method: 'POST', body: JSON.stringify({ name, role: 'staff', organizationId }) });
       setStaffInviteLinks((current) => ({ ...current, [organizationId]: result.invitationUrl }));
