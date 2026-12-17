@@ -208,14 +208,14 @@ const calendarOffersStatement = db.prepare(`
   LEFT JOIN coupons c ON c.offer_id = o.id AND c.user_id = ?
   LEFT JOIN partners p ON p.id = o.partner_id
   LEFT JOIN advent_tasks t ON t.city_id = o.city_id AND t.door = o.door AND t.active = 1
-  WHERE o.city_id = ? AND (o.active = 1 OR c.id IS NOT NULL)
+  WHERE o.city_id = ? AND o.door > 0 AND (o.active = 1 OR c.id IS NOT NULL)
   ORDER BY o.door
 `);
 
 const calendarHolidayTasksStatement = db.prepare(`
   SELECT id, door, type, title, description, max_photos
   FROM advent_tasks
-  WHERE city_id = ? AND active = 1
+  WHERE city_id = ? AND door > 0 AND active = 1
     AND datetime(opens_at) <= datetime('now')
     AND (closes_at IS NULL OR datetime(closes_at) >= datetime('now'))
   ORDER BY door
@@ -818,15 +818,21 @@ app.put('/api/partner/calendar/settings', requirePartner, requireOrganizer, (req
   if (!Number.isInteger(doorCount) || doorCount < 1 || doorCount > 31) {
     return res.status(400).json({ error: 'Количество окошек должно быть от 1 до 31.' });
   }
-  const occupied = db.prepare(`SELECT MAX(door) AS max_door FROM (
-    SELECT door FROM offers WHERE city_id = ? UNION ALL SELECT door FROM advent_tasks WHERE city_id = ?
-  )`).get(cityId, cityId) as { max_door: number | null };
-  if ((occupied.max_door ?? 0) > doorCount) {
-    return res.status(409).json({ error: `Сначала перенесите или удалите задания после ${doorCount}-го окошка.` });
+
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    // Keep historical offers, coupons, wishes and photo submissions intact.
+    // Negative door numbers archive removed slots without breaking their foreign-key references.
+    db.prepare('UPDATE offers SET active = 0, door = -id WHERE city_id = ? AND door > ?').run(cityId, doorCount);
+    db.prepare('UPDATE advent_tasks SET active = 0, door = -id WHERE city_id = ? AND door > ?').run(cityId, doorCount);
+    db.prepare(`INSERT INTO city_calendar_settings(city_id, door_count, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(city_id) DO UPDATE SET door_count = excluded.door_count, updated_at = CURRENT_TIMESTAMP`).run(cityId, doorCount);
+    db.exec('COMMIT');
+    res.json({ cityId, doorCount, maxDoors: 31, saved: true, archived: true });
+  } catch (error) {
+    try { db.exec('ROLLBACK'); } catch { /* transaction already closed */ }
+    throw error;
   }
-  db.prepare(`INSERT INTO city_calendar_settings(city_id, door_count, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
-    ON CONFLICT(city_id) DO UPDATE SET door_count = excluded.door_count, updated_at = CURRENT_TIMESTAMP`).run(cityId, doorCount);
-  res.json({ cityId, doorCount, maxDoors: 31, saved: true });
 });
 
 app.get('/api/partner/offers', requirePartner, (req, res) => {
@@ -834,7 +840,7 @@ app.get('/api/partner/offers', requirePartner, (req, res) => {
   const offers = db.prepare(`SELECT o.id, o.door, o.title, o.description, o.terms, o.image_url, o.box_type, o.animation_type, o.redemption_format, o.redemption_mode,
     o.opens_at, o.expires_at, o.max_claims, o.partner_id, o.promo_code, o.action_url, o.action_label, o.active,
     COALESCE(COUNT(c.id), 0) AS issued, COALESCE(SUM(CASE WHEN c.status = 'redeemed' THEN 1 ELSE 0 END), 0) AS redeemed
-    FROM offers o LEFT JOIN coupons c ON c.offer_id = o.id WHERE o.city_id = ?
+    FROM offers o LEFT JOIN coupons c ON c.offer_id = o.id WHERE o.city_id = ? AND o.door > 0
     AND (? = 'organizer' OR o.partner_id = ?) GROUP BY o.id ORDER BY o.door`)
     .all(partner.city_id, partner.role, partner.id);
   res.json(offers);
@@ -879,7 +885,7 @@ app.post('/api/partner/offers/reorder', requirePartner, requireOrganizer, (req, 
   const items = req.body?.items as { id: number; door: number }[] | undefined;
   if (!Array.isArray(items) || items.length > calendarDoorLimit(organizer.city_id) || items.some((item) => !Number.isInteger(item.id) || !Number.isInteger(item.door) || item.door < 1 || item.door > calendarDoorLimit(organizer.city_id)) || new Set(items.map((item) => item.door)).size !== items.length || new Set(items.map((item) => item.id)).size !== items.length)
     return res.status(400).json({ error: 'Порядок дней задан некорректно.' });
-  const currentIds = db.prepare('SELECT id FROM offers WHERE city_id = ?').all(organizer.city_id) as { id: number }[];
+  const currentIds = db.prepare('SELECT id FROM offers WHERE city_id = ? AND door > 0').all(organizer.city_id) as { id: number }[];
   if (currentIds.length !== items.length || currentIds.some((row) => !items.some((item) => item.id === row.id))) return res.status(400).json({ error: 'Передан неполный список предложений.' });
   try {
     db.exec('BEGIN IMMEDIATE');
@@ -1564,7 +1570,7 @@ app.get('/api/partner/export/:token', (req, res) => {
 });
 
 app.get('/api/partner/holiday/tasks', requirePartner, requireOrganizer, (req, res) => {
-  res.json(db.prepare('SELECT * FROM advent_tasks WHERE city_id = ? ORDER BY door').all((res.locals.partner as Partner).city_id));
+  res.json(db.prepare('SELECT * FROM advent_tasks WHERE city_id = ? AND door > 0 ORDER BY door').all((res.locals.partner as Partner).city_id));
 });
 
 app.post('/api/partner/holiday/tasks', requirePartner, requireOrganizer, (req, res) => {
