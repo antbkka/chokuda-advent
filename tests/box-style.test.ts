@@ -65,3 +65,14 @@ test('accent and dark-theme text pairs meet WCAG AA and use the dark-on-bright t
   assert.match(brandCss, /\.ui-chip--accent[^}]*color:\s*var\(--text-on-accent\)/);
   assert.match(brandCss, /\.partner-hero \{[^}]*background:\s*var\(--bg-secondary\)/);
 });
+
+
+test('calendar hides partner names before opening and provides an accessible animated gift reveal', () => {
+  const dayCard = readFileSync(new URL('../src/components/calendar/DayCard.tsx', import.meta.url), 'utf8');
+  const calendar = readFileSync(new URL('../src/pages/CalendarPage.tsx', import.meta.url), 'utf8');
+  assert.match(dayCard, /title && viewed/);
+  assert.match(dayCard, /Окошко/);
+  assert.match(calendar, /gift-reveal/);
+  assert.match(boxCss, /\.gift-reveal__box/);
+  assert.match(boxCss, /prefers-reduced-motion/);
+});

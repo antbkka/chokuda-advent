@@ -36,6 +36,7 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
   const [loadError, setLoadError] = useState('');
   const [selected, setSelected] = useState<CalendarOffer | null>(null);
   const [openingDay, setOpeningDay] = useState<number | null>(null);
+  const [revealDay, setRevealDay] = useState<number | null>(null);
   const [viewedDays, setViewedDays] = useState<Set<number>>(() => new Set());
   const openTimer = useRef<number | null>(null);
   const [qr, setQr] = useState<string | null>(null); const [redemptionCode, setRedemptionCode] = useState<string | null>(null);
@@ -118,13 +119,14 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
     setMessage(''); setQr(null);
     if (!offer) { setSelected(null); setMessage(t('noOfferHint')); showToast(t('noOffer'), 'info'); return; }
     setOpeningDay(day);
+    setRevealDay(day);
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     openTimer.current = window.setTimeout(() => {
       setViewedDays((current) => new Set(current).add(day));
       setOpeningDay(null); setSelected(offer);
       if (offer.redemption_mode === 'shared' && offer.coupon) setRedemptionCode(offer.promo_code ?? null);
       else if (!preview && offer.coupon && offer.coupon.status !== 'redeemed') api<{ qr: string | null; redemptionCode?: string | null; redemptionFormat?: 'qr' | 'text' }>(`/api/coupons/${offer.coupon.id}/qr`, cityId).then((result) => { setQr(result.qr); setRedemptionCode(result.redemptionCode ?? null); }).catch((error: Error) => showToast(error.message, 'error'));
-    }, reducedMotion ? 1 : 840);
+    }, reducedMotion ? 1 : 1450);
   };
 
   const claimGift = async () => {
@@ -166,7 +168,7 @@ export default function CalendarPage({ cityId, preview = false, previewData }: {
 
   </main><MobileNav cityId={cityId} preview={preview} />
 
-    <BottomSheet open={Boolean(selected)} onOpenChange={(open) => { if (!open) { setSelected(null); setQr(null); } }} title={selected?.title ?? t('gift')} description={selected ? `${t('day')} ${String(selected.door).padStart(2, '0')} · ${selected.partner_name ?? cityName}` : undefined}>
+    {revealDay !== null && openingDay !== null && <div className="gift-reveal" aria-hidden="true"><div className="gift-reveal__halo" /><div className="gift-reveal__box"><span className="gift-reveal__lid" /><span className="gift-reveal__base" /><span className="gift-reveal__ribbon" /><span className="gift-reveal__spark gift-reveal__spark--one" /><span className="gift-reveal__spark gift-reveal__spark--two" /></div><span className="gift-reveal__caption">{language === 'ru' ? 'Для вас сюрприз' : 'A surprise for you'}</span></div>}<BottomSheet open={Boolean(selected)} onOpenChange={(open) => { if (!open) { setSelected(null); setQr(null); setRevealDay(null); } }} title={selected?.title ?? t('gift')} description={selected ? `${t('day')} ${String(selected.door).padStart(2, '0')} · ${selected.partner_name ?? cityName}` : undefined}>
       {selected && <div className="gift-sheet-content">
         <div className="gift-sheet__art" aria-hidden="true">{selected.image_url ? <img src={selected.image_url} alt="" /> : <Gift />}</div>
         <div className="gift-sheet__copy"><Chip tone="accent">{t('gift')} · {String(selected.door).padStart(2, '0')}</Chip><p>{selected.description}</p>{selected.terms && <p className="gift-terms"><strong>{t('terms')}</strong>{selected.terms}</p>}{(selected.action_url || selected.partner_booking_url || selected.partner_website_url) && <a className="gift-partner-action" href={selected.action_url || selected.partner_booking_url || selected.partner_website_url!} target="_blank" rel="noopener noreferrer">{selected.action_url ? (selected.action_label || 'Перейти к партнёру') : selected.partner_booking_url ? 'Записаться' : 'Перейти к партнёру'}</a>}</div>

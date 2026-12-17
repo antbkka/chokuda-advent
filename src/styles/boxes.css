@@ -103,3 +103,26 @@
 }
 .advent-box--cardboard .advent-box__body { border-color:rgb(74 48 26 / 35%); }
 .advent-box--cardboard .advent-box__flap { border-color:rgb(74 48 26 / 38%); }
+
+
+/* Larger surprise gift reveal for the calendar opening sequence. */
+.day-tile__box { width: 54px; height: 45px; transform: scale(.94); }
+.gift-reveal { position: fixed; z-index: 210; inset: 0; display: grid; align-content: center; justify-items: center; gap: 28px; overflow: hidden; background: color-mix(in srgb, var(--bg-primary) 88%, transparent); backdrop-filter: blur(14px); animation: gift-reveal-backdrop 220ms ease-out both; pointer-events: none; }
+.gift-reveal__halo { position: absolute; width: min(78vw, 360px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--accent) 26%, transparent), transparent 68%); animation: gift-reveal-halo 1.4s ease-out both; }
+.gift-reveal__box { position: relative; z-index: 1; width: 170px; height: 145px; filter: drop-shadow(0 18px 26px rgb(0 0 0 / 22%)); animation: gift-reveal-pop 1.35s cubic-bezier(.18,.8,.25,1) both; }
+.gift-reveal__base { position: absolute; left: 12%; right: 12%; bottom: 0; height: 66%; border: 2px solid color-mix(in srgb, var(--text-primary) 22%, transparent); border-radius: 9px 9px 18px 18px; background: linear-gradient(110deg, var(--box-red), var(--accent-warm), var(--box-red)); box-shadow: inset 0 0 0 2px rgb(255 255 255 / 13%); }
+.gift-reveal__lid { position: absolute; z-index: 2; left: 7%; right: 7%; top: 20%; height: 24%; border: 2px solid color-mix(in srgb, var(--text-primary) 20%, transparent); border-radius: 9px; background: linear-gradient(110deg, var(--accent-warm), var(--accent), var(--accent-warm)); transform-origin: 12% 100%; animation: gift-reveal-lid 1.25s 180ms cubic-bezier(.2,.75,.25,1) both; }
+.gift-reveal__ribbon { position: absolute; z-index: 3; left: 45%; top: 20%; bottom: 0; width: 10%; background: var(--accent); box-shadow: 0 0 0 1px rgb(255 255 255 / 14%); }
+.gift-reveal__spark { position: absolute; z-index: 4; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 22px var(--accent); opacity: 0; animation: gift-reveal-spark 850ms 420ms ease-out both; }
+.gift-reveal__spark--one { top: 4%; right: -14%; }
+.gift-reveal__spark--two { top: 35%; left: -18%; animation-delay: 560ms; }
+.gift-reveal__caption { position: relative; z-index: 1; color: var(--text-primary); font-family: var(--font-heading); font-size: 15px; font-weight: 700; letter-spacing: .04em; animation: gift-reveal-caption 500ms 220ms ease both; }
+@keyframes gift-reveal-backdrop { from { opacity: 0; } to { opacity: 1; } }
+@keyframes gift-reveal-halo { from { opacity: 0; transform: scale(.65); } 55% { opacity: 1; transform: scale(1.05); } to { opacity: .8; transform: scale(1); } }
+@keyframes gift-reveal-pop { 0% { opacity: 0; transform: translateY(28px) scale(.55); } 55% { opacity: 1; transform: translateY(-9px) scale(1.12); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes gift-reveal-lid { 0%, 20% { transform: translateY(0) rotate(0); } 70%, 100% { transform: translate(-7px,-24px) rotate(-23deg); } }
+@keyframes gift-reveal-spark { 0% { opacity: 0; transform: scale(.25); } 35% { opacity: 1; transform: scale(1.4); } 100% { opacity: 0; transform: translateY(-22px) scale(.5); } }
+@keyframes gift-reveal-caption { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .gift-reveal, .gift-reveal * { animation-duration: .01ms !important; animation-delay: 0ms !important; }
+}
