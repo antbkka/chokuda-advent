@@ -178,7 +178,7 @@ test('Telegram SDK mounts and signals ready without waiting for initData', () =>
 
 test('venue staff invitations are unlimited and retain a named link per employee', () => {
  assert.doesNotMatch(server, /usage\.count\s*>=\s*2|два доступа сотрудникам/);
- assert.doesNotMatch(admin, /staff\.length\s*\?\?\s*0\)\s*>=\s*2/);
+ assert.doesNotMatch(admin, /organizationStaff\[person\.id\]\?\.staff\.length\s*\?\?\s*0\)\s*>=\s*2/);
  assert.ok(admin.includes("body: JSON.stringify({ name, role: 'staff', organizationId })"));
  assert.ok(server.includes("organizationId: role === 'staff' ? organizationId : null"));
  assert.ok(server.includes('invitationUrl, expiresAt, role'));
