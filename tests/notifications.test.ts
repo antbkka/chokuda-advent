@@ -145,6 +145,12 @@ test('multiple approved wishes are independently assigned at random and may reac
 });
 
 test('transient Telegram notification failure remains queued for a later retry', async () => {
+  // Drain pending wish notifications created by earlier tests so this test
+  // measures only the notification created below.
+  registerDeliveryBot('rostov', mockBot('rostov'));
+  registerDeliveryBot('krasnodar', mockBot('krasnodar'));
+  await deliverPendingNotifications();
+
   const user = ensureUser('rostov:777', 'Retry');
   createUserNotification({ userId: user.id, cityId: 'rostov', eventKey: 'retry:1', type: 'photo_task', title: 'Новое фотозадание', message: 'Сделай кадр', target: 'camera' });
   registerDeliveryBot('rostov', mockBot('rostov', true));
