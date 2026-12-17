@@ -251,7 +251,7 @@ if (wishAssignmentSchema?.sql.includes('UNIQUE(city_id, recipient_user_id')) {
       wish_id INTEGER NOT NULL UNIQUE REFERENCES wishes(id) ON DELETE CASCADE,
       recipient_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       assignment_key TEXT NOT NULL,
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     INSERT INTO wish_assignments_migration(id, city_id, wish_id, recipient_user_id, assignment_key, created_at)
       SELECT id, city_id, wish_id, recipient_user_id, assignment_key, created_at FROM wish_assignments;
