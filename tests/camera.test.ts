@@ -50,11 +50,15 @@ test('keeps initial getUserMedia constraints minimal for iOS WebView', () => {
   assert.match(camera, /height:\s*\{\s*ideal:\s*1920\s*\}/);
 });
 
-test('requests higher capture quality after the camera stream opens', () => {
+test('requests higher capture quality after both front and rear camera streams open', () => {
   const camera = readFileSync(new URL('../src/lib/camera.ts', import.meta.url), 'utf8');
   assert.match(camera, /async function requestHighResolution/);
   assert.match(camera, /await requestHighResolution\(baseTrack\)/);
   assert.match(camera, /await requestHighResolution\(primaryTrack\)/);
+  assert.match(camera, /const stream = await navigator\.mediaDevices\.getUserMedia\(\{\s*video: \{ facingMode: \{ ideal: 'user' \} \}/);
+  assert.match(camera, /const track = stream\.getVideoTracks\(\)\[0\];\s*if \(track\) await requestHighResolution\(track\);/);
+  assert.match(camera, /capabilities\.width\?\.max/);
+  assert.match(camera, /capabilities\.height\?\.max/);
 });
 
 test('restores 1x zoom when the active camera exposes a compatible zoom range', () => {
