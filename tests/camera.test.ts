@@ -46,8 +46,8 @@ test('returns no exact device ID when several cameras claim to be primary', () =
 test('keeps initial getUserMedia constraints minimal for iOS WebView', () => {
   const camera = readFileSync(new URL('../src/lib/camera.ts', import.meta.url), 'utf8');
   assert.match(camera, /getUserMedia\(\{\s*video:\s*\{\s*facingMode:\s*\{\s*ideal:\s*'environment'\s*\}\s*\}/);
-  assert.match(camera, /width:\s*\{\s*ideal:\s*2560\s*\}/);
-  assert.match(camera, /height:\s*\{\s*ideal:\s*1920\s*\}/);
+  assert.match(camera, /width:\s*\{\s*ideal:\s*Math\.min\(maxWidth,\s*3840\)\s*\}/);
+  assert.match(camera, /height:\s*\{\s*ideal:\s*Math\.min\(maxHeight,\s*2160\)\s*\}/);
 });
 
 test('requests higher capture quality after both front and rear camera streams open', () => {
