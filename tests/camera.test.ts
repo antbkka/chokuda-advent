@@ -46,15 +46,19 @@ test('returns no exact device ID when several cameras claim to be primary', () =
 test('keeps initial getUserMedia constraints minimal for iOS WebView', () => {
   const camera = readFileSync(new URL('../src/lib/camera.ts', import.meta.url), 'utf8');
   assert.match(camera, /getUserMedia\(\{\s*video:\s*\{\s*facingMode:\s*\{\s*ideal:\s*'environment'\s*\}\s*\}/);
-  assert.match(camera, /width:\s*\{\s*ideal:\s*2560\s*\}/);
-  assert.match(camera, /height:\s*\{\s*ideal:\s*1920\s*\}/);
+  assert.match(camera, /width:\s*\{\s*ideal:\s*Math\.min\(maxWidth,\s*3840\)\s*\}/);
+  assert.match(camera, /height:\s*\{\s*ideal:\s*Math\.min\(maxHeight,\s*2160\)\s*\}/);
 });
 
-test('requests higher capture quality after the camera stream opens', () => {
+test('requests higher capture quality after both front and rear camera streams open', () => {
   const camera = readFileSync(new URL('../src/lib/camera.ts', import.meta.url), 'utf8');
   assert.match(camera, /async function requestHighResolution/);
   assert.match(camera, /await requestHighResolution\(baseTrack\)/);
   assert.match(camera, /await requestHighResolution\(primaryTrack\)/);
+  assert.match(camera, /const stream = await navigator\.mediaDevices\.getUserMedia\(\{\s*video: \{ facingMode: \{ ideal: 'user' \} \}/);
+  assert.match(camera, /const track = stream\.getVideoTracks\(\)\[0\];\s*if \(track\) await requestHighResolution\(track\);/);
+  assert.match(camera, /capabilities\.width\?\.max/);
+  assert.match(camera, /capabilities\.height\?\.max/);
 });
 
 test('restores 1x zoom when the active camera exposes a compatible zoom range', () => {
