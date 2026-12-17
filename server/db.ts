@@ -134,8 +134,7 @@ db.exec(`
     wish_id INTEGER NOT NULL UNIQUE REFERENCES wishes(id) ON DELETE CASCADE,
     recipient_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     assignment_key TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(city_id, recipient_user_id)
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
   CREATE TABLE IF NOT EXISTS wish_delivery_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -241,10 +240,10 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS wish_delivery_log_city ON wish_delivery_log(city_id, created_at);
 `);
 
-// Older databases enforced one wish per recipient forever. Rebuild the table so a
-// recipient may receive another wish on a later assignment day while preserving history.
+// Older databases limited each recipient to one assignment per day. Remove that
+// constraint so every approved wish can be independently assigned to any eligible user.
 const wishAssignmentSchema = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'wish_assignments'").get() as { sql: string } | undefined;
-if (wishAssignmentSchema?.sql.includes('UNIQUE(city_id, recipient_user_id)')) {
+if (wishAssignmentSchema?.sql.includes('UNIQUE(city_id, recipient_user_id')) {
   db.exec(`BEGIN IMMEDIATE;
     CREATE TABLE wish_assignments_migration (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -252,8 +251,7 @@ if (wishAssignmentSchema?.sql.includes('UNIQUE(city_id, recipient_user_id)')) {
       wish_id INTEGER NOT NULL UNIQUE REFERENCES wishes(id) ON DELETE CASCADE,
       recipient_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       assignment_key TEXT NOT NULL,
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      UNIQUE(city_id, recipient_user_id, assignment_key)
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     INSERT INTO wish_assignments_migration(id, city_id, wish_id, recipient_user_id, assignment_key, created_at)
       SELECT id, city_id, wish_id, recipient_user_id, assignment_key, created_at FROM wish_assignments;

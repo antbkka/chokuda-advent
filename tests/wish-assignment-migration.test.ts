@@ -44,7 +44,7 @@ test('legacy wish assignments are preserved and the same recipient can receive a
   assert.equal(count.count, 2);
 
   const schema = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='wish_assignments'").get() as { sql: string };
-  assert.match(schema.sql, /UNIQUE\s*\(\s*city_id\s*,\s*recipient_user_id\s*,\s*assignment_key\s*\)/i);
+  assert.doesNotMatch(schema.sql, /UNIQUE\s*\(\s*city_id\s*,\s*recipient_user_id(?:\s*,\s*assignment_key)?\s*\)/i);
 });
 
 test.after(() => {
