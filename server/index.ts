@@ -922,11 +922,6 @@ app.post('/api/partner/invitations', requirePartner, requireOrganizer, (req, res
     const organization = db.prepare("SELECT id FROM partners WHERE id = ? AND city_id = ? AND role = 'partner' AND active = 1")
       .get(organizationId, admin.city_id) as { id: number } | undefined;
     if (!organization) return res.status(400).json({ error: 'Выберите заведение из списка.' });
-    const usage = db.prepare(`SELECT
-      (SELECT COUNT(*) FROM partner_staff WHERE organization_id = ?) +
-      (SELECT COUNT(*) FROM partner_invitations WHERE organization_id = ? AND status = 'pending' AND expires_at > datetime('now')) AS count`)
-      .get(organizationId, organizationId) as { count: number };
-    if (usage.count >= 2) return res.status(409).json({ error: 'Для заведения уже созданы два доступа сотрудникам.' });
   }
   const city = db.prepare('SELECT bot_username FROM cities WHERE id = ?').get(admin.city_id) as { bot_username: string | null } | undefined;
   if (!city?.bot_username) return res.status(503).json({ error: 'Не удалось определить username городского бота. Проверьте подключение бота и повторите попытку.' });
