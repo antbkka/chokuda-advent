@@ -103,7 +103,7 @@ export async function deliverApprovedWishes(runAt = new Date()) {
         FROM wishes w
         WHERE w.city_id = ? AND w.status = 'approved' AND w.delivery_status IN ('pending','failed')
           AND w.delivery_attempts < ? ORDER BY w.id`).all(cityId, MAX_DELIVERY_ATTEMPTS) as { id: number; message: string; author_user_id: number; delivery_attempts: number }[];
-      const usedRecipients = new Set<number>();
+      
       for (const wish of wishes) {
         const assignment = db.prepare('SELECT recipient_user_id FROM wish_assignments WHERE wish_id = ?').get(wish.id) as { recipient_user_id: number } | undefined;
         let recipient: { id: number; telegram_id: string } | undefined;
@@ -115,15 +115,12 @@ export async function deliverApprovedWishes(runAt = new Date()) {
             .get(assignment.recipient_user_id, `${cityId}:%`, cityId) as { id: number; telegram_id: string } | undefined;
         } else {
           const author = db.prepare('SELECT author_user_id FROM wishes WHERE id = ?').get(wish.id) as { author_user_id: number };
-          const candidates = db.prepare(`SELECT u.id, u.telegram_id FROM users u LEFT JOIN wish_preferences p ON p.user_id = u.id
+          recipient = db.prepare(`SELECT u.id, u.telegram_id FROM users u LEFT JOIN wish_preferences p ON p.user_id = u.id
             WHERE u.telegram_id LIKE ? AND COALESCE(p.enabled, 1) = 1 AND u.id <> ?
-              AND NOT EXISTS (SELECT 1 FROM wish_assignments a WHERE a.city_id = ? AND a.recipient_user_id = u.id)
               AND NOT EXISTS (SELECT 1 FROM partners staff WHERE staff.city_id = ? AND staff.telegram_id = substr(u.telegram_id, instr(u.telegram_id, ':') + 1) AND staff.active = 1 AND COALESCE(staff.status, 'active') = 'active')
-            ORDER BY u.id`).all(`${cityId}:%`, author.author_user_id, cityId, cityId) as { id: number; telegram_id: string }[];
-          recipient = candidates.find((candidate) => !usedRecipients.has(candidate.id));
+            ORDER BY RANDOM() LIMIT 1`).get(`${cityId}:%`, wish.author_user_id, cityId) as { id: number; telegram_id: string } | undefined;
         }
         if (recipient && !assignment) db.prepare('INSERT OR IGNORE INTO wish_assignments(city_id, wish_id, recipient_user_id, assignment_key) VALUES (?, ?, ?, ?)').run(cityId, wish.id, recipient.id, runKey);
-        if (recipient) usedRecipients.add(recipient.id);
         if (!recipient) {
           const editorial = db.prepare("SELECT id, message FROM editorial_wishes WHERE city_id = ? AND active = 1 ORDER BY id LIMIT 1").get(cityId) as { id: number; message: string } | undefined;
           if (editorial) {
