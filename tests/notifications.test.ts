@@ -127,6 +127,23 @@ test('approved wish delivery creates a private anonymous inbox item and retries 
   assert.equal((await deliverApprovedWishes(new Date('2026-11-08T12:05:00.000Z'))).sent, 0);
 });
 
+test('multiple approved wishes are independently assigned at random and may reach the same participant', async () => {
+  const author = secondRostovUser;
+  const task = db.prepare("INSERT INTO advent_tasks(city_id, door, type, title, description, active, opens_at) VALUES ('rostov', 24, 'wish', 'Несколько пожеланий', '', 1, '2020-12-01T00:00:00Z') RETURNING id").get() as { id: number };
+  const wishIds = ['Первое пожелание для участника', 'Второе пожелание для участника', 'Третье пожелание для участника'].map((message) =>
+    (db.prepare("INSERT INTO wishes(city_id, task_id, author_user_id, message, status, delivery_status) VALUES ('rostov', ?, ?, ?, 'approved', 'pending') RETURNING id").get(task.id, author.id, message) as { id: number }).id
+  );
+
+  const result = await deliverApprovedWishes(new Date('2026-11-09T12:00:00.000Z'));
+  assert.equal(result.sent, 3);
+  const assignments = db.prepare(`SELECT wish_id, recipient_user_id FROM wish_assignments WHERE wish_id IN (?, ?, ?)`).all(...wishIds) as { wish_id: number; recipient_user_id: number }[];
+  assert.equal(assignments.length, 3);
+  assert.ok(assignments.every((item) => item.recipient_user_id === rostovUser.id));
+  assert.ok(assignments.every((item) => item.recipient_user_id !== author.id));
+  assert.equal((db.prepare("SELECT COUNT(*) AS count FROM wishes WHERE id IN (?, ?, ?) AND status = 'delivered'").get(...wishIds) as { count: number }).count, 3);
+  assert.equal((await deliverApprovedWishes(new Date('2026-11-09T12:05:00.000Z'))).sent, 0);
+});
+
 test('transient Telegram notification failure remains queued for a later retry', async () => {
   const user = ensureUser('rostov:777', 'Retry');
   createUserNotification({ userId: user.id, cityId: 'rostov', eventKey: 'retry:1', type: 'photo_task', title: 'Новое фотозадание', message: 'Сделай кадр', target: 'camera' });
