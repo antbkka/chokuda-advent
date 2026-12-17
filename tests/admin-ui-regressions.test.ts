@@ -181,5 +181,5 @@ test('venue staff invitations are unlimited and retain a named link per employee
  assert.doesNotMatch(admin, /organizationStaff\[person\.id\]\?\.staff\.length\s*\?\?\s*0\)\s*>=\s*2/);
  assert.ok(admin.includes("body: JSON.stringify({ name, role: 'staff', organizationId })"));
  assert.ok(server.includes("organizationId: role === 'staff' ? organizationId : null"));
- assert.ok(server.includes('invitationUrl, expiresAt, role'));
+ assert.ok(server.includes('res.status(201).json({ invitationUrl, expiresAt: invite.expiresAt, role })'));
 });
