@@ -10,7 +10,7 @@ export default function AdminActivityChart({ data }: { data: ActivityPoint[] }) 
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
           <XAxis dataKey="date" tickFormatter={(value: string) => value.slice(5)} tick={{ fill: 'var(--text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
           <YAxis allowDecimals={false} width={34} tick={{ fill: 'var(--text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
-          <Tooltip formatter={(value: number) => [`${value} подарков`, 'Открыто']} labelFormatter={(label) => `Дата: ${label}`} />
+          <Tooltip formatter={(value) => [`${Number(value ?? 0)} подарков`, 'Открыто']} labelFormatter={(label) => `Дата: ${label}`} />
           <Bar dataKey="count" name="Открыто подарков" fill="var(--accent)" radius={[5, 5, 0, 0]}>
             <LabelList dataKey="count" position="top" fill="var(--text)" fontSize={11} />
           </Bar>
