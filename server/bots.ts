@@ -830,9 +830,18 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
         '',
         `<i>Первое окошко ждёт вас. Начинаем?</i> ${emoji('🥶')}`,
       ].join('\n');
-      return button
-        ? ctx.reply(message, { ...button, parse_mode: 'HTML' as const })
-        : ctx.reply(message, { parse_mode: 'HTML' as const });
+      const extra = button ? { ...button, caption: message, parse_mode: 'HTML' as const } : { caption: message, parse_mode: 'HTML' as const };
+      const welcomeImage = resolve(process.cwd(), 'assets/rostov-welcome.jpg');
+      if (existsSync(welcomeImage)) {
+        try {
+          return await ctx.replyWithPhoto({ source: readFileSync(welcomeImage), filename: 'chokuda-rostov-welcome.jpg' }, extra);
+        } catch (error) {
+          console.error('Rostov welcome photo delivery failed; sending text-only fallback.', error);
+        }
+      } else {
+        console.error('Rostov welcome image is missing; sending text-only fallback.');
+      }
+      return ctx.reply(message, button ? { ...button, parse_mode: 'HTML' as const } : { parse_mode: 'HTML' as const });
     }
     return button ? ctx.reply(welcome(ctx.from.first_name), button) : ctx.reply(welcome(ctx.from.first_name));
   });
