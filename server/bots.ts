@@ -790,24 +790,31 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
     if (cityId === 'rostov') {
       const emojiPacks = ['CHOKUDA_RND', 'newyear1_by_TgEmojiBot', 'teploevesennee_by_TgEmodziBot'];
       const stickers: { emoji?: string; custom_emoji_id?: string }[] = [];
+      const newyearStickers: { emoji?: string; custom_emoji_id?: string }[] = [];
       const loaded = await Promise.allSettled(emojiPacks.map((setName) => bot.telegram.getStickerSet(setName)));
-      for (const result of loaded) {
+      for (const [index, result] of loaded.entries()) {
         if (result.status === 'fulfilled') {
-          stickers.push(...result.value.stickers
+          const packStickers = result.value.stickers
             .filter((sticker) => sticker.custom_emoji_id)
-            .map((sticker) => ({ emoji: sticker.emoji, custom_emoji_id: sticker.custom_emoji_id })));
+            .map((sticker) => ({ emoji: sticker.emoji, custom_emoji_id: sticker.custom_emoji_id }));
+          stickers.push(...packStickers);
+          if (emojiPacks[index] === 'newyear1_by_TgEmojiBot') newyearStickers.push(...packStickers);
         } else {
           console.error('Rostov premium emoji pack failed to load.', result.reason);
         }
       }
       const normalize = (value: string) => value.replace(/[\\uFE0E\\uFE0F]/g, '');
       const fallbackSticker = stickers.find((item) => item.custom_emoji_id);
+      const newyearFallbackSticker = newyearStickers.find((item) => item.custom_emoji_id);
       const emoji = (symbol: string) => {
-        const sticker = stickers.find((item) => item.custom_emoji_id && item.emoji && normalize(item.emoji) === normalize(symbol))
-          ?? fallbackSticker;
+        const useNewyearPack = ['❤️', '🤩'].includes(normalize(symbol));
+        const source = useNewyearPack ? newyearStickers : stickers;
+        const sticker = source.find((item) => item.custom_emoji_id && item.emoji && normalize(item.emoji) === normalize(symbol))
+          ?? (useNewyearPack ? newyearFallbackSticker : fallbackSticker);
         return sticker?.custom_emoji_id ? `<tg-emoji emoji-id="${sticker.custom_emoji_id}">${symbol}</tg-emoji>` : '';
       };
       if (!fallbackSticker) console.error('Rostov premium emoji packs contain no custom emoji; decorative emoji will be omitted.');
+      if (!newyearFallbackSticker) console.error('Rostov newyear1 premium emoji pack contains no custom emoji for ❤️ and 🤩.');
       const message = [
         `${emoji('❤️')}<b>Добро пожаловать в новогодний адвент-календарь от CHOKUDA!</b>`,
         '',
@@ -823,9 +830,18 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
         '',
         `<i>Первое окошко ждёт вас. Начинаем?</i> ${emoji('🥶')}`,
       ].join('\n');
-      return button
-        ? ctx.reply(message, { ...button, parse_mode: 'HTML' as const })
-        : ctx.reply(message, { parse_mode: 'HTML' as const });
+      const extra = button ? { ...button, caption: message, parse_mode: 'HTML' as const } : { caption: message, parse_mode: 'HTML' as const };
+      const welcomeImage = resolve(process.cwd(), 'assets/rostov-welcome.jpg');
+      if (existsSync(welcomeImage)) {
+        try {
+          return await ctx.replyWithPhoto({ source: readFileSync(welcomeImage), filename: 'chokuda-rostov-welcome.jpg' }, extra);
+        } catch (error) {
+          console.error('Rostov welcome photo delivery failed; sending text-only fallback.', error);
+        }
+      } else {
+        console.error('Rostov welcome image is missing; sending text-only fallback.');
+      }
+      return ctx.reply(message, button ? { ...button, parse_mode: 'HTML' as const } : { parse_mode: 'HTML' as const });
     }
     return button ? ctx.reply(welcome(ctx.from.first_name), button) : ctx.reply(welcome(ctx.from.first_name));
   });

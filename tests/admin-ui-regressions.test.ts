@@ -227,5 +227,8 @@ test('Rostov welcome uses premium custom emoji from all configured packs and rea
  assert.ok(welcome.includes('<tg-emoji emoji-id='));
  assert.ok(welcome.includes("emoji('❤️')") && welcome.includes("emoji('✨')") && welcome.includes("emoji('⬇️')") && welcome.includes("emoji('🤩')") && welcome.includes("emoji('🥶')"));
  assert.ok(welcome.includes("].join('\\n')"));
- assert.ok(welcome.includes('?? fallbackSticker'));
+ assert.ok(welcome.includes("const useNewyearPack = ['❤️', '🤩'].includes(normalize(symbol))"));
+ assert.ok(welcome.includes('newyearFallbackSticker'));
+ assert.ok(welcome.includes("resolve(process.cwd(), 'assets/rostov-welcome.jpg')"));
+ assert.ok(welcome.includes('ctx.replyWithPhoto'));
 });
