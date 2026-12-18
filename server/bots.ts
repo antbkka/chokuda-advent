@@ -848,7 +848,7 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
     }
     return button ? ctx.reply(welcome(ctx.from.first_name), button) : ctx.reply(welcome(ctx.from.first_name));
   });
-  bot.command('help', (ctx) => ctx.reply("🤩 Если у вас возникли проблемы с загрузкой окошка или оно совсем не открывается, попробуйте добавить вот эту ссылку в ваш сервис для подключения к VPN ⬇️\\nhttps://vpn.chokuda.su:2096/9pzaq7eon8no9ol9/99esv5rydc6ih6vg\\nВсё ещё не работает? Пишите: @antbkka_dev", { disable_web_page_preview: true }));
+  bot.command('help', (ctx) => ctx.reply("🤩 Если у вас возникли проблемы с загрузкой окошка или оно совсем не открывается, попробуйте добавить вот эту ссылку в ваш сервис для подключения к VPN ⬇️\\nhttps://vpn.chokuda.su:2096/9pzaq7eon8no9ol9/99esv5rydc6ih6vg\\nВсё ещё не работает? Пишите: @antbkka_dev"));
   bot.command('id', (ctx) => ctx.reply(`Ваш Telegram ID: ${ctx.from.id}. Для доступа партнёра попросите главного администратора прислать одноразовую ссылку-приглашение и откройте её через этот бот.`));
 
   // Private operational command: only the configured owner can receive server metrics.
