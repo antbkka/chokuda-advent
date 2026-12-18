@@ -198,7 +198,7 @@ test('admin dashboard shows participant totals and daily gift openings with zero
 
 
 test('removing an occupied calendar door archives its gift and task without deleting participant history', () => {
- assert.ok(admin.includes('Содержимое и история сохранены в архиве'));
+ assert.ok(admin.includes('содержимое и история сохранены в архиве'));
  assert.ok(admin.includes('if (!window.confirm(confirmation)) return'));
  assert.ok(server.includes("UPDATE offers SET active = 0, door = -id WHERE city_id = ? AND door > ?"));
  assert.ok(server.includes("UPDATE advent_tasks SET active = 0, door = -id WHERE city_id = ? AND door > ?"));
