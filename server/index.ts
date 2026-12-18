@@ -427,6 +427,7 @@ function requireUser(req: express.Request, res: express.Response, next: express.
     ) as { id: number; telegram_id: string } | undefined;
 
     if (user) {
+      db.prepare("INSERT OR IGNORE INTO city_analytics_events(city_id, event_type, telegram_id) VALUES (?, 'miniapp_open', ?)").run(cityId, user.telegram_id.slice(user.telegram_id.indexOf(':') + 1));
       res.locals.user = user;
       return next();
     }
@@ -505,6 +506,7 @@ app.get('/api/auth/session', (req, res) => {
         return res.json({ authenticated: true, kind: 'partner', cityId, access: { calendar: true, partner: telegramPartner.role === 'partner', organizer: telegramPartner.role === 'organizer', superadmin: Boolean(telegramPartner.is_superadmin), redeem: telegramPartner.role === 'staff' || telegramPartner.role === 'partner' }, partner: { id: telegramPartner.id, cityId, name: telegramPartner.name, role: telegramPartner.role, isSuperadmin: Boolean(telegramPartner.is_superadmin), organizationId: telegramPartner.organization_id ?? null, organizationName: organization?.name ?? null, photoUrl: telegramUser.photo_url ?? null } });
       }
       const user = resolveTelegramUser(req, res, cityId, telegramUser)!;
+      db.prepare("INSERT OR IGNORE INTO city_analytics_events(city_id, event_type, telegram_id) VALUES (?, 'miniapp_open', ?)").run(cityId, telegramUser.id);
       return res.json({ authenticated: true, kind: 'user', cityId, access: { calendar: true, partner: false, organizer: false, superadmin: false }, user: { id: user.id, name: user.first_name, photoUrl: telegramUser.photo_url ?? null } });
     }
   }
