@@ -787,6 +787,43 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
       }
       return ctx.reply(message, button ? { ...button, parse_mode: 'HTML' as const } : { parse_mode: 'HTML' as const });
     }
+    if (cityId === 'rostov') {
+      const emojiPacks = ['CHOKUDA_RND', 'newyear1_by_TgEmojiBot', 'teploevesennee_by_TgEmodziBot'];
+      const stickers: { emoji?: string; custom_emoji_id?: string }[] = [];
+      const loaded = await Promise.allSettled(emojiPacks.map((setName) => bot.telegram.getStickerSet(setName)));
+      for (const result of loaded) {
+        if (result.status === 'fulfilled') {
+          stickers.push(...result.value.stickers
+            .filter((sticker) => sticker.custom_emoji_id)
+            .map((sticker) => ({ emoji: sticker.emoji, custom_emoji_id: sticker.custom_emoji_id })));
+        } else {
+          console.error('Rostov premium emoji pack failed to load.', result.reason);
+        }
+      }
+      const emoji = (symbol: string) => {
+        const normalize = (value: string) => value.replace(/[\\uFE0E\\uFE0F]/g, '');
+        const sticker = stickers.find((item) => item.custom_emoji_id && item.emoji && normalize(item.emoji) === normalize(symbol));
+        return sticker?.custom_emoji_id ? `<tg-emoji emoji-id="${sticker.custom_emoji_id}">${symbol}</tg-emoji>` : symbol;
+      };
+      const message = [
+        `❤️<b>Добро пожаловать в новогодний адвент-календарь от CHOKUDA!</b>`,
+        '',
+        '<i>Мы с партнёрами приготовили для вас кое-что особенное!</i> ✨',
+        '',
+        `Каждый день <b>с 18 декабря по 6 января</b> будет открываться окошко с подарками от заведений, брендов и других проектов Ростова.`,
+        '',
+        'Как участвовать⬇️',
+        `${emoji('🤩')}Зарегистрируйтесь в адвент-календаре.`,
+        `${emoji('🤩')}Каждый день возвращайтесь в бот и открывайте новое окошко.`,
+        `${emoji('🤩')}Забирайте промокоды и QR-коды, отправляйтесь в заведения и получайте подарки!`,
+        `${emoji('🤩')}Участвуйте в розыгрышах и не пропускайте дополнительные активности календаря.`,
+        '',
+        '<i>Первое окошко ждёт вас. Начинаем?</i> 🥶',
+      ].join('\\n');
+      return button
+        ? ctx.reply(message, { ...button, parse_mode: 'HTML' as const })
+        : ctx.reply(message, { parse_mode: 'HTML' as const });
+    }
     return button ? ctx.reply(welcome(ctx.from.first_name), button) : ctx.reply(welcome(ctx.from.first_name));
   });
   bot.command('id', (ctx) => ctx.reply(`Ваш Telegram ID: ${ctx.from.id}. Для доступа партнёра попросите главного администратора прислать одноразовую ссылку-приглашение и откройте её через этот бот.`));
