@@ -750,6 +750,7 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
     ].join('\n');
   };
   bot.start(async (ctx) => {
+    db.prepare("INSERT OR IGNORE INTO city_analytics_events(city_id, event_type, telegram_id) VALUES (?, 'bot_start', ?)").run(cityId, String(ctx.from.id));
     const text = ctx.message && 'text' in ctx.message ? ctx.message.text : '';
     const payload = text.split(/\s+/, 2)[1] ?? '';
     const button = makeLaunchButton(cityId, city.mini_app_url);
