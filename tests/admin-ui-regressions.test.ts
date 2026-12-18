@@ -206,6 +206,7 @@ test('removing an occupied calendar door archives its gift and task without dele
  assert.ok(admin.includes('содержимое и история сохранены в архиве'));
  assert.ok(admin.includes('if (!window.confirm(confirmation)) return'));
  assert.ok(server.includes("UPDATE offers SET active = 0, door = -id WHERE city_id = ? AND door > ?"));
+ // Match the exact prepared statement text in server/index.ts.
  assert.ok(server.includes("db.prepare('UPDATE advent_tasks SET active = 0, door = -id WHERE city_id = ? AND door > ?').run(cityId, doorCount)"));
  assert.ok(server.includes("db.exec('BEGIN IMMEDIATE')"));
  assert.ok(server.includes("db.exec('COMMIT')"));
