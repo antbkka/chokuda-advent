@@ -900,7 +900,7 @@ app.post('/api/partner/offers/reorder', requirePartner, requireOrganizer, (req, 
 app.get('/api/partner/partners', requirePartner, requireOrganizer, (req, res) => {
   const partner = res.locals.partner as Partner;
   if (partner.role !== 'organizer') return res.status(403).json({ error: 'Нет доступа к списку партнёров.' });
-  res.json(db.prepare("SELECT id, name, short_code FROM partners WHERE city_id = ? AND active = 1 AND role = 'partner' ORDER BY name").all(partner.city_id));
+  res.json(db.prepare("SELECT p.id, p.name, p.short_code FROM partners p WHERE p.city_id = ? AND p.active = 1 AND p.role = 'partner' AND NOT EXISTS (SELECT 1 FROM partner_staff ps WHERE ps.staff_partner_id = p.id) ORDER BY p.name").all(partner.city_id));
 });
 
 app.patch('/api/partner/partners/:partnerId/name', requirePartner, requireOrganizer, (req, res) => {
@@ -918,8 +918,8 @@ app.patch('/api/partner/partners/:partnerId/name', requirePartner, requireOrgani
 
 app.get('/api/partner/staff', requirePartner, requireOrganizer, (req, res) => {
   const admin = res.locals.partner as Partner;
-  const where = admin.is_superadmin ? '' : " AND role = 'partner' AND is_superadmin = 0";
-  const staff = db.prepare(`SELECT id, name, telegram_id, role, is_superadmin, short_code, COALESCE(status, 'active') AS status FROM partners WHERE city_id = ? AND active = 1${where} ORDER BY is_superadmin DESC, role, name`).all(admin.city_id) as { id: number; name: string; telegram_id: string | null; role: string; is_superadmin: number; short_code: string | null; status: string }[];
+  const where = admin.is_superadmin ? '' : " AND p.role = 'partner' AND p.is_superadmin = 0";
+  const staff = db.prepare(`SELECT p.id, p.name, p.telegram_id, p.role, p.is_superadmin, p.short_code, COALESCE(p.status, 'active') AS status FROM partners p WHERE p.city_id = ? AND p.active = 1${where} AND NOT EXISTS (SELECT 1 FROM partner_staff ps WHERE ps.staff_partner_id = p.id) ORDER BY p.is_superadmin DESC, p.role, p.name`).all(admin.city_id) as { id: number; name: string; telegram_id: string | null; role: string; is_superadmin: number; short_code: string | null; status: string }[];
   res.json(staff.map((item) => ({ ...item, isSuperadmin: Boolean(item.is_superadmin) })));
 });
 
@@ -948,7 +948,7 @@ app.post('/api/partner/invitations', requirePartner, requireOrganizer, (req, res
   if (!['partner', 'organizer', 'staff'].includes(role)) return res.status(400).json({ error: 'Недопустимая роль приглашения.' });
   if (role === 'organizer' && !admin.is_superadmin) return res.status(403).json({ error: 'Приглашать администраторов может только главный администратор.' });
   if (role === 'staff') {
-    const organization = db.prepare("SELECT id FROM partners WHERE id = ? AND city_id = ? AND role = 'partner' AND active = 1")
+    const organization = db.prepare("SELECT p.id FROM partners p WHERE p.id = ? AND p.city_id = ? AND p.role = 'partner' AND p.active = 1 AND NOT EXISTS (SELECT 1 FROM partner_staff ps WHERE ps.staff_partner_id = p.id)")
       .get(organizationId, admin.city_id) as { id: number } | undefined;
     if (!organization) return res.status(400).json({ error: 'Выберите заведение из списка.' });
   }
