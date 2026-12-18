@@ -726,7 +726,7 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
     });
   }
   const krasnodarWelcome = () => {
-    const normalizeEmoji = (value: string) => value.replace(/[\\uFE0E\\uFE0F]/g, '');
+    const normalizeEmoji = (value: string) => value.replace(/[\uFE0E\uFE0F]/g, '');
     const emoji = (symbol: string) => {
       const normalized = normalizeEmoji(symbol);
       const sticker = krasnodarEmojiStickers.find((item) => item.custom_emoji_id && item.emoji && normalizeEmoji(item.emoji) === normalized);
@@ -803,7 +803,7 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
           console.error('Rostov premium emoji pack failed to load.', result.reason);
         }
       }
-      const normalize = (value: string) => value.replace(/[\\uFE0E\\uFE0F]/g, '');
+      const normalize = (value: string) => value.replace(/[\uFE0E\uFE0F]/g, '');
       const fallbackSticker = stickers.find((item) => item.custom_emoji_id);
       const newyearFallbackSticker = newyearStickers.find((item) => item.custom_emoji_id);
       const emoji = (symbol: string) => {
@@ -854,7 +854,7 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
       { setName: 'CHOKUDA_RND', symbol: '⬇️' },
     ];
     const loaded = await Promise.allSettled(emojiPacks.map(({ setName }) => bot.telegram.getStickerSet(setName)));
-    const normalize = (value: string) => value.replace(/[\\uFE0E\\uFE0F]/g, '');
+    const normalize = (value: string) => value.replace(/[\uFE0E\uFE0F]/g, '');
     const premiumEmoji = new Map<string, string>();
     for (const [index, result] of loaded.entries()) {
       if (result.status !== 'fulfilled') {
@@ -877,7 +877,7 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
       'https://vpn.chokuda.su:2096/9pzaq7eon8no9ol9/99esv5rydc6ih6vg',
       '',
       'Не помогло? Напишите нам: @antbkka_dev',
-    ].join('\\n'), { parse_mode: 'HTML' });
+    ].join('\n'), { parse_mode: 'HTML' });
   });
   bot.command('id', (ctx) => ctx.reply(`Ваш Telegram ID: ${ctx.from.id}. Для доступа партнёра попросите главного администратора прислать одноразовую ссылку-приглашение и откройте её через этот бот.`));
 
