@@ -209,3 +209,13 @@ test('removing an occupied calendar door archives its gift and task without dele
  assert.ok(server.includes('SELECT * FROM advent_tasks WHERE city_id = ? AND door > 0 ORDER BY door'));
  assert.ok(server.includes('SELECT id FROM offers WHERE city_id = ? AND door > 0'));
 });
+
+
+test('organizer can edit a partner name from the partners tab with a pencil action', () => {
+ assert.ok(admin.includes('Pencil'));
+ assert.ok(admin.includes('savePartnerName'));
+ assert.ok(admin.includes('/name'));
+ assert.ok(admin.includes('Редактировать название партнёра'));
+ assert.ok(server.includes("app.patch('/api/partner/partners/:partnerId/name'"));
+ assert.ok(server.includes('Название должно содержать от 2 до 80 символов.'));
+});

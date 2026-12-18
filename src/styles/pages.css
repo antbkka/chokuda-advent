@@ -416,3 +416,8 @@
   .day-tile__title { min-width: 0; font-size: clamp(8px, 2.1vw, 10px); line-height: 1.2; overflow-wrap: break-word; word-break: normal; -webkit-line-clamp: 2; }
   .offer-admin-card__title { width: 100%; min-width: 0; overflow-wrap: break-word; word-break: normal; }
 }
+
+.partner-name-heading { display:flex; align-items:center; gap:5px; min-width:0; }
+.partner-name-heading strong { min-width:0; overflow-wrap:anywhere; }
+.partner-name-editor { display:grid; gap:8px; min-width:0; }
+.partner-name-editor > div { display:flex; flex-wrap:wrap; gap:7px; }
