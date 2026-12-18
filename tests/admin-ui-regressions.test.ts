@@ -219,3 +219,13 @@ test('organizer can edit a partner name from the partners tab with a pencil acti
  assert.ok(server.includes("app.patch('/api/partner/partners/:partnerId/name'"));
  assert.ok(server.includes('Название должно содержать от 2 до 80 символов.'));
 });
+
+test('Rostov welcome uses premium custom emoji from all configured packs and real line breaks', () => {
+ const bots = readFileSync(new URL('../server/bots.ts', import.meta.url), 'utf8');
+ const welcome = bots.slice(bots.indexOf("if (cityId === 'rostov')"), bots.indexOf("return button ? ctx.reply(welcome(ctx.from.first_name"));
+ assert.ok(welcome.includes("['CHOKUDA_RND', 'newyear1_by_TgEmojiBot', 'teploevesennee_by_TgEmodziBot']"));
+ assert.ok(welcome.includes('<tg-emoji emoji-id='));
+ assert.ok(welcome.includes("emoji('❤️')") && welcome.includes("emoji('✨')") && welcome.includes("emoji('⬇️')") && welcome.includes("emoji('🤩')") && welcome.includes("emoji('🥶')"));
+ assert.ok(welcome.includes("].join('\\n')"));
+ assert.ok(welcome.includes('?? fallbackSticker'));
+});

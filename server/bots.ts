@@ -800,26 +800,29 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
           console.error('Rostov premium emoji pack failed to load.', result.reason);
         }
       }
+      const normalize = (value: string) => value.replace(/[\\uFE0E\\uFE0F]/g, '');
+      const fallbackSticker = stickers.find((item) => item.custom_emoji_id);
       const emoji = (symbol: string) => {
-        const normalize = (value: string) => value.replace(/[\\uFE0E\\uFE0F]/g, '');
-        const sticker = stickers.find((item) => item.custom_emoji_id && item.emoji && normalize(item.emoji) === normalize(symbol));
-        return sticker?.custom_emoji_id ? `<tg-emoji emoji-id="${sticker.custom_emoji_id}">${symbol}</tg-emoji>` : symbol;
+        const sticker = stickers.find((item) => item.custom_emoji_id && item.emoji && normalize(item.emoji) === normalize(symbol))
+          ?? fallbackSticker;
+        return sticker?.custom_emoji_id ? `<tg-emoji emoji-id="${sticker.custom_emoji_id}">${symbol}</tg-emoji>` : '';
       };
+      if (!fallbackSticker) console.error('Rostov premium emoji packs contain no custom emoji; decorative emoji will be omitted.');
       const message = [
-        `❤️<b>Добро пожаловать в новогодний адвент-календарь от CHOKUDA!</b>`,
+        `${emoji('❤️')}<b>Добро пожаловать в новогодний адвент-календарь от CHOKUDA!</b>`,
         '',
-        '<i>Мы с партнёрами приготовили для вас кое-что особенное!</i> ✨',
+        `<i>Мы с партнёрами приготовили для вас кое-что особенное!</i> ${emoji('✨')}`,
         '',
         `Каждый день <b>с 18 декабря по 6 января</b> будет открываться окошко с подарками от заведений, брендов и других проектов Ростова.`,
         '',
-        'Как участвовать⬇️',
+        `Как участвовать${emoji('⬇️')}`,
         `${emoji('🤩')}Зарегистрируйтесь в адвент-календаре.`,
         `${emoji('🤩')}Каждый день возвращайтесь в бот и открывайте новое окошко.`,
         `${emoji('🤩')}Забирайте промокоды и QR-коды, отправляйтесь в заведения и получайте подарки!`,
         `${emoji('🤩')}Участвуйте в розыгрышах и не пропускайте дополнительные активности календаря.`,
         '',
-        '<i>Первое окошко ждёт вас. Начинаем?</i> 🥶',
-      ].join('\\n');
+        `<i>Первое окошко ждёт вас. Начинаем?</i> ${emoji('🥶')}`,
+      ].join('\n');
       return button
         ? ctx.reply(message, { ...button, parse_mode: 'HTML' as const })
         : ctx.reply(message, { parse_mode: 'HTML' as const });
