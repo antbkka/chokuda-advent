@@ -30,6 +30,13 @@ db.exec(`
     id INTEGER PRIMARY KEY AUTOINCREMENT, telegram_id TEXT UNIQUE NOT NULL,
     first_name TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
+  CREATE TABLE IF NOT EXISTS city_analytics_events (
+    city_id TEXT NOT NULL,
+    event_type TEXT NOT NULL CHECK(event_type IN ('bot_start', 'miniapp_open')),
+    telegram_id TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(city_id, event_type, telegram_id)
+  );
   CREATE TABLE IF NOT EXISTS background_job_locks (
     job_key TEXT PRIMARY KEY,
     owner_token TEXT NOT NULL,

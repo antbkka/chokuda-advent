@@ -427,6 +427,7 @@ function requireUser(req: express.Request, res: express.Response, next: express.
     ) as { id: number; telegram_id: string } | undefined;
 
     if (user) {
+      db.prepare("INSERT OR IGNORE INTO city_analytics_events(city_id, event_type, telegram_id) VALUES (?, 'miniapp_open', ?)").run(cityId, user.telegram_id.slice(user.telegram_id.indexOf(':') + 1));
       res.locals.user = user;
       return next();
     }
@@ -505,6 +506,7 @@ app.get('/api/auth/session', (req, res) => {
         return res.json({ authenticated: true, kind: 'partner', cityId, access: { calendar: true, partner: telegramPartner.role === 'partner', organizer: telegramPartner.role === 'organizer', superadmin: Boolean(telegramPartner.is_superadmin), redeem: telegramPartner.role === 'staff' || telegramPartner.role === 'partner' }, partner: { id: telegramPartner.id, cityId, name: telegramPartner.name, role: telegramPartner.role, isSuperadmin: Boolean(telegramPartner.is_superadmin), organizationId: telegramPartner.organization_id ?? null, organizationName: organization?.name ?? null, photoUrl: telegramUser.photo_url ?? null } });
       }
       const user = resolveTelegramUser(req, res, cityId, telegramUser)!;
+      db.prepare("INSERT OR IGNORE INTO city_analytics_events(city_id, event_type, telegram_id) VALUES (?, 'miniapp_open', ?)").run(cityId, telegramUser.id);
       return res.json({ authenticated: true, kind: 'user', cityId, access: { calendar: true, partner: false, organizer: false, superadmin: false }, user: { id: user.id, name: user.first_name, photoUrl: telegramUser.photo_url ?? null } });
     }
   }
@@ -865,6 +867,8 @@ app.get('/api/partner/analytics', requirePartner, requireOrganizer, (req, res) =
     FROM coupons c JOIN users u ON u.id = c.user_id JOIN offers o ON o.id = c.offer_id
     WHERE o.city_id = ? ORDER BY c.claimed_at DESC LIMIT 10`).all(organizer.city_id);
   const participants = (db.prepare('SELECT COUNT(*) AS count FROM users WHERE telegram_id LIKE ?').get(`${organizer.city_id}:%`) as { count: number }).count;
+  const botStarts = (db.prepare("SELECT COUNT(*) AS count FROM city_analytics_events WHERE city_id = ? AND event_type = 'bot_start'").get(organizer.city_id) as { count: number }).count;
+  const miniappOpens = (db.prepare("SELECT COUNT(*) AS count FROM city_analytics_events WHERE city_id = ? AND event_type = 'miniapp_open'").get(organizer.city_id) as { count: number }).count;
   const daily = db.prepare(`WITH RECURSIVE dates(day) AS (
       SELECT date('now', '-6 days')
       UNION ALL SELECT date(day, '+1 day') FROM dates WHERE day < date('now')
@@ -876,7 +880,7 @@ app.get('/api/partner/analytics', requirePartner, requireOrganizer, (req, res) =
     )
     SELECT dates.day AS date, COALESCE(openings.count, 0) AS count
     FROM dates LEFT JOIN openings ON openings.day = dates.day ORDER BY dates.day`).all(organizer.city_id);
-  res.json({ participants, activity, daily });
+  res.json({ participants, botStarts, miniappOpens, activity, daily });
 });
 
 app.post('/api/partner/offers/reorder', requirePartner, requireOrganizer, (req, res) => {

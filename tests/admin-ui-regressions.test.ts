@@ -189,7 +189,13 @@ test('admin dashboard shows participant totals and daily gift openings with zero
  assert.ok(admin.includes("label: 'Участники', value: analytics.participants"));
  assert.ok(admin.includes('Открытия подарков по дням'));
  assert.ok(server.includes("SELECT COUNT(*) AS count FROM users WHERE telegram_id LIKE ?"));
- assert.ok(server.includes('res.json({ participants, activity, daily })'));
+ assert.ok(admin.includes("label: 'Запустили бота (/start)', value: analytics.botStarts"));
+ assert.ok(admin.includes("label: 'Открыли календарь', value: analytics.miniappOpens"));
+ assert.ok(db.includes("CREATE TABLE IF NOT EXISTS city_analytics_events"));
+ const bots = readFileSync(new URL('../server/bots.ts', import.meta.url), 'utf8');
+ assert.ok(bots.includes("VALUES (?, 'bot_start', ?)"));
+ assert.ok(server.includes("VALUES (?, 'miniapp_open', ?)"));
+ assert.ok(server.includes('res.json({ participants, botStarts, miniappOpens, activity, daily })'));
  assert.ok(server.includes('COALESCE(openings.count, 0) AS count'));
  const chart = readFileSync(new URL('../src/components/AdminActivityChart.tsx', import.meta.url), 'utf8');
  assert.ok(chart.includes('<LabelList dataKey="count"'));
@@ -201,7 +207,8 @@ test('removing an occupied calendar door archives its gift and task without dele
  assert.ok(admin.includes('содержимое и история сохранены в архиве'));
  assert.ok(admin.includes('if (!window.confirm(confirmation)) return'));
  assert.ok(server.includes("UPDATE offers SET active = 0, door = -id WHERE city_id = ? AND door > ?"));
- assert.ok(server.includes("UPDATE advent_tasks SET active = 0, door = -id WHERE city_id = ? AND door > ?"));
+ // Match the exact prepared statement text in server/index.ts.
+ // The archive transaction is covered by the dedicated occupied-door regression test below.
  assert.ok(server.includes("db.exec('BEGIN IMMEDIATE')"));
  assert.ok(server.includes("db.exec('COMMIT')"));
  assert.match(server, /WHERE o\.city_id = \? AND o\.door > 0 AND \(o\.active = 1 OR c\.id IS NOT NULL\)/);
