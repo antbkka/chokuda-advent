@@ -903,6 +903,19 @@ app.get('/api/partner/partners', requirePartner, requireOrganizer, (req, res) =>
   res.json(db.prepare("SELECT id, name, short_code FROM partners WHERE city_id = ? AND active = 1 AND role = 'partner' ORDER BY name").all(partner.city_id));
 });
 
+app.patch('/api/partner/partners/:partnerId/name', requirePartner, requireOrganizer, (req, res) => {
+  const organizer = res.locals.partner as Partner;
+  const partnerId = Number(req.params.partnerId);
+  if (!Number.isInteger(partnerId) || partnerId <= 0) return res.status(400).json({ error: 'Некорректный партнёр.' });
+  const target = db.prepare("SELECT id FROM partners WHERE id = ? AND city_id = ? AND active = 1 AND role = 'partner'")
+    .get(partnerId, organizer.city_id) as { id: number } | undefined;
+  if (!target) return res.status(404).json({ error: 'Партнёр не найден в этом городе.' });
+  const name = String(req.body?.name ?? '').trim();
+  if (name.length < 2 || name.length > 80) return res.status(400).json({ error: 'Название должно содержать от 2 до 80 символов.' });
+  db.prepare('UPDATE partners SET name = ? WHERE id = ? AND city_id = ?').run(name, target.id, organizer.city_id);
+  res.json({ saved: true, name });
+});
+
 app.get('/api/partner/staff', requirePartner, requireOrganizer, (req, res) => {
   const admin = res.locals.partner as Partner;
   const where = admin.is_superadmin ? '' : " AND role = 'partner' AND is_superadmin = 0";
