@@ -191,8 +191,9 @@ test('admin dashboard shows participant totals and daily gift openings with zero
  assert.ok(server.includes("SELECT COUNT(*) AS count FROM users WHERE telegram_id LIKE ?"));
  assert.ok(admin.includes("label: 'Запустили бота (/start)', value: analytics.botStarts"));
  assert.ok(admin.includes("label: 'Открыли календарь', value: analytics.miniappOpens"));
- assert.ok(server.includes("CREATE TABLE IF NOT EXISTS city_analytics_events"));
- assert.ok(server.includes("VALUES (?, 'bot_start', ?)"));
+ assert.ok(db.includes("CREATE TABLE IF NOT EXISTS city_analytics_events"));
+ const bots = readFileSync(new URL('../server/bots.ts', import.meta.url), 'utf8');
+ assert.ok(bots.includes("VALUES (?, 'bot_start', ?)"));
  assert.ok(server.includes("VALUES (?, 'miniapp_open', ?)"));
  assert.ok(server.includes('res.json({ participants, botStarts, miniappOpens, activity, daily })'));
  assert.ok(server.includes('COALESCE(openings.count, 0) AS count'));
