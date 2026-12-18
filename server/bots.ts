@@ -848,14 +848,37 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
     }
     return button ? ctx.reply(welcome(ctx.from.first_name), button) : ctx.reply(welcome(ctx.from.first_name));
   });
-  bot.command('help', (ctx) => ctx.reply([
-    '🤩 Если у вас возникли проблемы с загрузкой окошка или оно совсем не открывается,',
-    'попробуйте добавить ссылку ниже в свой VPN-сервис ⬇️',
-    '',
-    'https://vpn.chokuda.su:2096/9pzaq7eon8no9ol9/99esv5rydc6ih6vg',
-    '',
-    'Не помогло? Напишите нам: @antbkka_dev',
-  ].join('\n')));
+  bot.command('help', async (ctx) => {
+    const emojiPacks = [
+      { setName: 'newyear1_by_TgEmojiBot', symbol: '🤩' },
+      { setName: 'CHOKUDA_RND', symbol: '⬇️' },
+    ];
+    const loaded = await Promise.allSettled(emojiPacks.map(({ setName }) => bot.telegram.getStickerSet(setName)));
+    const normalize = (value: string) => value.replace(/[\\uFE0E\\uFE0F]/g, '');
+    const premiumEmoji = new Map<string, string>();
+    for (const [index, result] of loaded.entries()) {
+      if (result.status !== 'fulfilled') {
+        console.error(`Telegram /help premium emoji pack ${emojiPacks[index].setName} failed to load.`, result.reason);
+        continue;
+      }
+      const sticker = result.value.stickers.find((item) =>
+        item.custom_emoji_id && item.emoji && normalize(item.emoji) === normalize(emojiPacks[index].symbol));
+      if (sticker?.custom_emoji_id) premiumEmoji.set(emojiPacks[index].symbol, sticker.custom_emoji_id);
+      else console.error(`Telegram /help premium emoji ${emojiPacks[index].symbol} not found in ${emojiPacks[index].setName}.`);
+    }
+    const emoji = (symbol: string) => {
+      const id = premiumEmoji.get(symbol);
+      return id ? `<tg-emoji emoji-id="${id}">${symbol}</tg-emoji>` : symbol;
+    };
+    return ctx.reply([
+      `${emoji('🤩')} Если у вас возникли проблемы с загрузкой окошка или оно совсем не открывается,`,
+      `попробуйте добавить ссылку ниже в свой VPN-сервис ${emoji('⬇️')}`,
+      '',
+      'https://vpn.chokuda.su:2096/9pzaq7eon8no9ol9/99esv5rydc6ih6vg',
+      '',
+      'Не помогло? Напишите нам: @antbkka_dev',
+    ].join('\\n'), { parse_mode: 'HTML' });
+  });
   bot.command('id', (ctx) => ctx.reply(`Ваш Telegram ID: ${ctx.from.id}. Для доступа партнёра попросите главного администратора прислать одноразовую ссылку-приглашение и откройте её через этот бот.`));
 
   // Private operational command: only the configured owner can receive server metrics.
