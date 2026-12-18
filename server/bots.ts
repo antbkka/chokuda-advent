@@ -822,7 +822,7 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
         `${emoji('🤩')}Участвуйте в розыгрышах и не пропускайте дополнительные активности календаря.`,
         '',
         `<i>Первое окошко ждёт вас. Начинаем?</i> ${emoji('🥶')}`,
-      ].join('\\n');
+      ].join('\n');
       return button
         ? ctx.reply(message, { ...button, parse_mode: 'HTML' as const })
         : ctx.reply(message, { parse_mode: 'HTML' as const });
