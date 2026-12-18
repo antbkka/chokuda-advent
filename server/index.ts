@@ -867,6 +867,8 @@ app.get('/api/partner/analytics', requirePartner, requireOrganizer, (req, res) =
     FROM coupons c JOIN users u ON u.id = c.user_id JOIN offers o ON o.id = c.offer_id
     WHERE o.city_id = ? ORDER BY c.claimed_at DESC LIMIT 10`).all(organizer.city_id);
   const participants = (db.prepare('SELECT COUNT(*) AS count FROM users WHERE telegram_id LIKE ?').get(`${organizer.city_id}:%`) as { count: number }).count;
+  const botStarts = (db.prepare("SELECT COUNT(*) AS count FROM city_analytics_events WHERE city_id = ? AND event_type = 'bot_start'").get(organizer.city_id) as { count: number }).count;
+  const miniappOpens = (db.prepare("SELECT COUNT(*) AS count FROM city_analytics_events WHERE city_id = ? AND event_type = 'miniapp_open'").get(organizer.city_id) as { count: number }).count;
   const daily = db.prepare(`WITH RECURSIVE dates(day) AS (
       SELECT date('now', '-6 days')
       UNION ALL SELECT date(day, '+1 day') FROM dates WHERE day < date('now')
@@ -878,7 +880,7 @@ app.get('/api/partner/analytics', requirePartner, requireOrganizer, (req, res) =
     )
     SELECT dates.day AS date, COALESCE(openings.count, 0) AS count
     FROM dates LEFT JOIN openings ON openings.day = dates.day ORDER BY dates.day`).all(organizer.city_id);
-  res.json({ participants, activity, daily });
+  res.json({ participants, botStarts, miniappOpens, activity, daily });
 });
 
 app.post('/api/partner/offers/reorder', requirePartner, requireOrganizer, (req, res) => {
