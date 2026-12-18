@@ -855,7 +855,7 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
     'https://vpn.chokuda.su:2096/9pzaq7eon8no9ol9/99esv5rydc6ih6vg',
     '',
     'Не помогло? Напишите нам: @antbkka_dev',
-  ].join('\\n')));
+  ].join('\n')));
   bot.command('id', (ctx) => ctx.reply(`Ваш Telegram ID: ${ctx.from.id}. Для доступа партнёра попросите главного администратора прислать одноразовую ссылку-приглашение и откройте её через этот бот.`));
 
   // Private operational command: only the configured owner can receive server metrics.
