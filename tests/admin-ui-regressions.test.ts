@@ -210,7 +210,8 @@ test('removing an occupied calendar door archives its gift and task without dele
  assert.ok(server.includes('SELECT id FROM offers WHERE city_id = ? AND door > 0'));
 });
 
-\ntest('organizer can edit a partner name from the partners tab with a pencil action', () => {
+
+test('organizer can edit a partner name from the partners tab with a pencil action', () => {
  assert.ok(admin.includes('Pencil'));
  assert.ok(admin.includes('savePartnerName'));
  assert.ok(admin.includes('/name'));
