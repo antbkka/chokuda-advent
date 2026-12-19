@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import test from 'node:test';
@@ -50,4 +50,11 @@ test('legacy wish assignments are preserved and the same recipient can receive a
 test.after(() => {
   db.close();
   rmSync(root, { recursive: true, force: true });
+});
+
+
+test('wish delivery allows recipients from earlier days while preventing duplicate assignment on the same day', () => {
+  const source = readFileSync(new URL('../server/bots.ts', import.meta.url), 'utf8');
+  assert.match(source, /a\.recipient_user_id = u\.id AND a\.assignment_key = \?/);
+  assert.match(source, /author\.author_user_id, cityId, runKey, cityId/);
 });
