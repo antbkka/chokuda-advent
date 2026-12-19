@@ -117,9 +117,9 @@ export async function deliverApprovedWishes(runAt = new Date()) {
           const author = db.prepare('SELECT author_user_id FROM wishes WHERE id = ?').get(wish.id) as { author_user_id: number };
           const candidates = db.prepare(`SELECT u.id, u.telegram_id FROM users u LEFT JOIN wish_preferences p ON p.user_id = u.id
             WHERE u.telegram_id LIKE ? AND COALESCE(p.enabled, 1) = 1 AND u.id <> ?
-              AND NOT EXISTS (SELECT 1 FROM wish_assignments a WHERE a.city_id = ? AND a.recipient_user_id = u.id)
+              AND NOT EXISTS (SELECT 1 FROM wish_assignments a WHERE a.city_id = ? AND a.recipient_user_id = u.id AND a.assignment_key = ?)
               AND NOT EXISTS (SELECT 1 FROM partners staff WHERE staff.city_id = ? AND staff.telegram_id = substr(u.telegram_id, instr(u.telegram_id, ':') + 1) AND staff.active = 1 AND COALESCE(staff.status, 'active') = 'active')
-            ORDER BY u.id`).all(`${cityId}:%`, author.author_user_id, cityId, cityId) as { id: number; telegram_id: string }[];
+            ORDER BY u.id`).all(`${cityId}:%`, author.author_user_id, cityId, runKey, cityId) as { id: number; telegram_id: string }[];
           recipient = candidates.find((candidate) => !usedRecipients.has(candidate.id));
         }
         if (recipient && !assignment) db.prepare('INSERT OR IGNORE INTO wish_assignments(city_id, wish_id, recipient_user_id, assignment_key) VALUES (?, ?, ?, ?)').run(cityId, wish.id, recipient.id, runKey);
