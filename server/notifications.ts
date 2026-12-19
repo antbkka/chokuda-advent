@@ -60,7 +60,7 @@ export function createNotificationsForOpenedOffers() {
     db.exec('BEGIN IMMEDIATE');
     try {
       const claimed = db.prepare('UPDATE offers SET notify_on_open = 0 WHERE id = ? AND notify_on_open = 1 AND active = 1').run(offer.id);
-      if (claimed.changes === 1) created += createCityNotification({ cityId: offer.city_id, eventKey: `offer-opened:${offer.id}`, type: 'offer_opened', title: '🎁 Открылось новое окошко!', message: `В календаре доступен подарок №${offer.door}: ${offer.title}. Загляни посмотреть!`, target: 'calendar' });
+      if (claimed.changes === 1) created += createCityNotification({ cityId: offer.city_id, eventKey: `offer-opened:${offer.id}`, type: 'offer_opened', title: '🎁 Открылось новое окошко!', message: 'В календаре доступно новое окошко. Открой его, чтобы узнать, что внутри!', target: 'calendar' });
       db.exec('COMMIT');
     } catch (error) { try { db.exec('ROLLBACK'); } catch { /* transaction already closed */ } throw error; }
   }
