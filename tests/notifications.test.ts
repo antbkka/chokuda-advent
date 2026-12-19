@@ -56,7 +56,7 @@ test('newly opened scheduled offers notify city participants once', () => {
   assert.equal(createNotificationsForOpenedOffers(), 0);
   const row = db.prepare("SELECT type, target, title, message FROM notifications WHERE event_key = ? AND city_id = 'rostov'").get(`offer-opened:${offer.id}`) as { type: string; target: string; title: string; message: string };
   assert.equal(row.type, 'offer_opened'); assert.equal(row.target, 'calendar');
-  assert.match(row.title, /Открылось новое окошко/); assert.match(row.message, /Секретный подарок/);
+  assert.match(row.title, /Открылось новое окошко/); assert.equal(row.message, 'В календаре доступно новое окошко. Открой его, чтобы узнать, что внутри!'); assert.doesNotMatch(row.message, /Секретный подарок/);
   assert.equal((db.prepare('SELECT notify_on_open FROM offers WHERE id = ?').get(offer.id) as { notify_on_open: number }).notify_on_open, 0);
 });
 
