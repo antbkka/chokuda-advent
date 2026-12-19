@@ -893,6 +893,90 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
   });
 
   bot.command('mail', (ctx) => ctx.reply('Напишите новогоднее пожелание одним сообщением. Оно попадёт на модерацию организатора.'));
+  // Rostov-only media broadcast. Messages are copied via Bot API copyMessages so
+  // Telegram keeps album grouping, captions, formatting and custom-emoji entities.
+  type RostovPostDraft = { messageIds: number[]; status: 'collecting' | 'ready' };
+  const rostovPostDrafts = new Map<string, RostovPostDraft>();
+  const isRostovPostAdmin = (telegramId: number) => {
+    const raw = process.env.SUPER_ADMIN_TELEGRAM_IDS_ROSTOV ?? '';
+    return raw.split(/[\\s,;|]+/).some((value) => value.replace(/^['"]|['"]$/g, '') === String(telegramId));
+  };
+
+  if (cityId === 'rostov') {
+    bot.command('post', async (ctx) => {
+      if (!isRostovPostAdmin(ctx.from.id)) return;
+      const key = String(ctx.from.id);
+      if (rostovPostDrafts.has(key)) return ctx.reply('У вас уже есть черновик. Завершите его командой /post_done или отмените /post_cancel.');
+      rostovPostDrafts.set(key, { messageIds: [], status: 'collecting' });
+      return ctx.reply('Режим создания публикации включён. Отправьте сюда текст, фото, видео или стикеры. Альбомы можно отправлять целиком. Когда закончите, напишите /post_done.');
+    });
+
+    bot.command('post_done', async (ctx) => {
+      if (!isRostovPostAdmin(ctx.from.id)) return;
+      const draft = rostovPostDrafts.get(String(ctx.from.id));
+      if (!draft || draft.status !== 'collecting') return ctx.reply('Нет активного черновика. Начните с /post.');
+      if (!draft.messageIds.length) return ctx.reply('Черновик пуст. Отправьте материалы перед завершением.');
+      draft.status = 'ready';
+      return ctx.reply(`Материалы собраны: ${draft.messageIds.length} сообщ. Проверьте черновик в этом чате. Для рассылки всем участникам Ростова отправьте /post_confirm. Для отмены — /post_cancel.`);
+    });
+
+    bot.command('post_cancel', async (ctx) => {
+      if (!isRostovPostAdmin(ctx.from.id)) return;
+      const removed = rostovPostDrafts.delete(String(ctx.from.id));
+      return ctx.reply(removed ? 'Черновик публикации отменён.' : 'Активного черновика нет.');
+    });
+
+    bot.command('post_confirm', async (ctx) => {
+      if (!isRostovPostAdmin(ctx.from.id)) return;
+      const key = String(ctx.from.id);
+      const draft = rostovPostDrafts.get(key);
+      if (!draft || draft.status !== 'ready') return ctx.reply('Сначала создайте публикацию и завершите сбор материалов командой /post_done.');
+      const messageIds = [...new Set(draft.messageIds)].sort((a, b) => a - b);
+      if (!messageIds.length) return ctx.reply('Черновик пуст.');
+      if (messageIds.length > 100) return ctx.reply('В одной публикации можно отправить не более 100 сообщений. Отмените черновик и разделите материалы.');
+
+      const recipients = db.prepare(`SELECT u.telegram_id FROM users u
+        WHERE u.telegram_id LIKE 'rostov:%'
+          AND NOT EXISTS (
+            SELECT 1 FROM partners p
+            WHERE p.city_id = 'rostov' AND p.telegram_id = substr(u.telegram_id, instr(u.telegram_id, ':') + 1)
+              AND p.active = 1 AND COALESCE(p.status, 'active') = 'active'
+          )
+        ORDER BY u.id`).all() as { telegram_id: string }[];
+      const targets = recipients.map((item) => item.telegram_id.split(':')[1]).filter((value) => /^\\d+$/.test(value));
+      if (!targets.length) return ctx.reply('В базе нет участников Ростова для рассылки.');
+      await ctx.reply(`Начинаю рассылку публикации для ${targets.length} пользователей. Это может занять несколько минут.`);
+
+      let sent = 0;
+      let failed = 0;
+      let blocked = 0;
+      for (const chatId of targets) {
+        try {
+          await bot.telegram.copyMessages(chatId, String(ctx.chat.id), messageIds);
+          sent++;
+        } catch (error) {
+          failed++;
+          const detail = error && typeof error === 'object' ? error as { response?: { error_code?: number }; message?: string } : undefined;
+          if (detail?.response?.error_code === 403 || /blocked|chat not found|deactivated/i.test(detail?.message ?? '')) blocked++;
+          console.error('Rostov media broadcast delivery failed.', { errorCode: detail?.response?.error_code, message: detail?.message?.slice(0, 200) });
+        }
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      }
+      rostovPostDrafts.delete(key);
+      return ctx.reply(`Рассылка завершена. Доставлено: ${sent}. Ошибок: ${failed} (из них недоступные чаты: ${blocked}).`);
+    });
+
+    bot.on('message', async (ctx, next) => {
+      const draft = rostovPostDrafts.get(String(ctx.from.id));
+      if (!isRostovPostAdmin(ctx.from.id) || !draft || draft.status !== 'collecting') return next();
+      const message = ctx.message;
+      if ('text' in message && message.text.startsWith('/')) return next();
+      if (draft.messageIds.length >= 100) return ctx.reply('Лимит черновика — 100 сообщений. Завершите сбор командой /post_done.');
+      draft.messageIds.push(message.message_id);
+      return ctx.reply(`Добавлено. В черновике ${draft.messageIds.length} сообщ.`);
+    });
+  }
+
   bot.on('text', (ctx) => {
     const updateId = ctx.update.update_id;
     const claimed = db.prepare('INSERT OR IGNORE INTO telegram_updates(city_id, update_id) VALUES (?, ?)').run(cityId, updateId);
