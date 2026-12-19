@@ -30,7 +30,7 @@
 
   <!-- Подпись задания -->
   <text id="task" x="57" y="1350"
-        font-family="Manrope, Arial, sans-serif" font-size="43"
+        font-family="Manrope, 'Noto Color Emoji', Arial, sans-serif" font-size="43"
         font-weight="800" letter-spacing="-1.35" fill="#080808">{TASK}</text>
 
   <!-- Дата -->
