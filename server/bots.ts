@@ -899,7 +899,7 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
   const rostovPostDrafts = new Map<string, RostovPostDraft>();
   const isRostovPostAdmin = (telegramId: number) => {
     const raw = process.env.SUPER_ADMIN_TELEGRAM_IDS_ROSTOV ?? '';
-    return raw.split(/[\\s,;|]+/).some((value) => value.replace(/^['"]|['"]$/g, '') === String(telegramId));
+    return raw.split(/[\s,;|]+/).some((value) => value.replace(/^['"]|['"]$/g, '') === String(telegramId));
   };
 
   if (cityId === 'rostov') {
@@ -943,7 +943,7 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
               AND p.active = 1 AND COALESCE(p.status, 'active') = 'active'
           )
         ORDER BY u.id`).all() as { telegram_id: string }[];
-      const targets = recipients.map((item) => item.telegram_id.split(':')[1]).filter((value) => /^\\d+$/.test(value));
+      const targets = recipients.map((item) => item.telegram_id.split(':')[1]).filter((value) => /^\d+$/.test(value));
       if (!targets.length) return ctx.reply('В базе нет участников Ростова для рассылки.');
       await ctx.reply(`Начинаю рассылку публикации для ${targets.length} пользователей. Это может занять несколько минут.`);
 
