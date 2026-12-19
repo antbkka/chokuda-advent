@@ -9,6 +9,7 @@ import './styles/components.css';
 import './styles/pages.css';
 import './styles/boxes.css';
 import './styles/brand.css';
+import './styles/adaptive-fixes.css';
 
 // Initialize Telegram independently of initData. Telegram can briefly expose
 // the WebApp bridge before launch parameters are populated on iOS resume.

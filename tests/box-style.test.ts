@@ -76,3 +76,13 @@ test('calendar hides partner names before opening and provides an accessible ani
   assert.match(boxCss, /\.gift-reveal__box/);
   assert.match(boxCss, /prefers-reduced-motion/);
 });
+
+
+test('mobile calendar titles keep complete words and load the final responsive layout overrides', () => {
+  const entry = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
+  const adaptiveCss = readFileSync(new URL('../src/styles/adaptive-fixes.css', import.meta.url), 'utf8');
+  assert.match(entry, /import '\.\/styles\/adaptive-fixes\.css';/);
+  assert.match(adaptiveCss, /\.day-tile__title\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
+  assert.match(adaptiveCss, /\.day-tile__title\s*\{[^}]*overflow-wrap:\s*normal/);
+  assert.match(adaptiveCss, /\.day-tile__title\s*\{[^}]*word-break:\s*normal/);
+});
