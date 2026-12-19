@@ -926,6 +926,23 @@ for (const { token, cityId } of process.env.DISABLE_TELEGRAM_BOTS === '1' ? [] :
       return ctx.reply(removed ? 'Черновик публикации отменён.' : 'Активного черновика нет.');
     });
 
+    bot.command('post_preview', async (ctx) => {
+      if (!isRostovPostAdmin(ctx.from.id)) return;
+      const draft = rostovPostDrafts.get(String(ctx.from.id));
+      if (!draft || !draft.messageIds.length) {
+        return ctx.reply('Черновик пуст или не создан. Начните с /post и добавьте материалы.');
+      }
+      const messageIds = [...new Set(draft.messageIds)].sort((a, b) => a - b);
+      try {
+        await bot.telegram.copyMessages(String(ctx.chat.id), String(ctx.chat.id), messageIds);
+        return ctx.reply('Предпросмотр выше. Это копии сообщений; исходный черновик не изменён и рассылка не запущена.');
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        console.error('Rostov media broadcast preview failed.', detail);
+        return ctx.reply('Не удалось показать предпросмотр. Попробуйте ещё раз или проверьте сообщения в черновике.');
+      }
+    });
+
     bot.command('post_confirm', async (ctx) => {
       if (!isRostovPostAdmin(ctx.from.id)) return;
       const key = String(ctx.from.id);
